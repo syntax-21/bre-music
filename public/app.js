@@ -568,6 +568,109 @@ function applyStaticI18n() {
   updateLyricsTransButton();
 }
 
+/* ---- Resilient multi-provider translation (Client Direct IP -> Server Fallback) ----
+   Calling Google's CORS-enabled endpoints directly from the user's device avoids shared
+   Vercel datacenter 429 rate-limits, with automatic cascade to /api/translate if needed. */
+const _clientTrCache = new Map();
+async function translateLinesReliable(rawLines, target) {
+  const lines = (rawLines || []).map((x) => String(x ?? '').replace(/\r/g, '').replace(/\n+/g, ' ').trim());
+  const uniqueMap = new Map();
+  const unique = [];
+  for (const line of lines) {
+    if (!line || line === '♪' || line === '…') continue;
+    if (!uniqueMap.has(line)) {
+      uniqueMap.set(line, unique.length);
+      unique.push(line);
+    }
+  }
+  if (!unique.length) return lines.map(() => '');
+
+  const cKey = `${target}:${unique.join('\u0001')}`;
+  let trUnique = _clientTrCache.get(cKey);
+  if (!trUnique) {
+    // Split into clean chunks (max 24 lines / ~1200 chars)
+    const chunks = [];
+    let cur = [], curLen = 0;
+    for (let i = 0; i < unique.length; i++) {
+      const s = unique[i];
+      if (cur.length >= 24 || (cur.length && curLen + s.length + 10 > 1200)) {
+        chunks.push(cur); cur = []; curLen = 0;
+      }
+      cur.push({ idx: i, text: s });
+      curLen += s.length + 10;
+    }
+    if (cur.length) chunks.push(cur);
+
+    const out = new Array(unique.length).fill('');
+    let okAll = true;
+    for (const chunk of chunks) {
+      const texts = chunk.map((c) => c.text);
+      let res = null;
+      // Provider 1: clients5 dict-chrome-ex (returns exact 1-to-1 JSON array, ACAO: *)
+      try {
+        const body = new URLSearchParams();
+        for (const s of texts) body.append('q', s);
+        const r = await fetch(`https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${encodeURIComponent(target)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: body.toString(),
+        });
+        if (r.ok) {
+          const j = await r.json();
+          if (Array.isArray(j)) {
+            if (texts.length === 1 && typeof j[0] === 'string') res = [j[0].trim()];
+            else if (j.length === texts.length) res = j.map((it) => (Array.isArray(it) ? String(it[0] || '') : String(it || '')).trim());
+          }
+        }
+      } catch {}
+
+      // Provider 2: translate.googleapis.com gtx GET directly from user IP (ACAO: *)
+      if (!res) {
+        try {
+          const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t&q=${encodeURIComponent(texts.join('\n'))}`;
+          const r = await fetch(u);
+          if (r.ok) {
+            const j = await r.json();
+            const full = Array.isArray(j && j[0]) ? j[0].map((seg) => (seg && seg[0]) || '').join('') : '';
+            const sp = full.split('\n').map((x) => x.trim());
+            if (sp.length) res = texts.map((orig, i) => sp[i] || orig);
+          }
+        } catch {}
+      }
+
+      if (!res) { okAll = false; break; }
+      for (let k = 0; k < chunk.length; k++) out[chunk[k].idx] = res[k] || '';
+    }
+
+    // Provider 3: Backend /api/translate fallback (multi-provider on server)
+    if (!okAll) {
+      const r = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target, lines: unique }),
+      });
+      if (!r.ok) throw new Error('translate failed');
+      const d = await r.json();
+      if (!Array.isArray(d.translations)) throw new Error('bad translate response');
+      trUnique = d.translations;
+    } else {
+      trUnique = out;
+    }
+
+    if (_clientTrCache.size > 120) {
+      const first = _clientTrCache.keys().next().value;
+      if (first !== undefined) _clientTrCache.delete(first);
+    }
+    _clientTrCache.set(cKey, trUnique);
+  }
+
+  return lines.map((line) => {
+    if (!line || line === '♪' || line === '…') return '';
+    const i = uniqueMap.get(line);
+    return i !== undefined ? (trUnique[i] || '') : '';
+  });
+}
+
 async function setAppLanguage(code, { silent = false } = {}) {
   const info = langInfo(code);
   _appLang = info.code;
@@ -585,25 +688,19 @@ async function setAppLanguage(code, { silent = false } = {}) {
       try {
         const keys = Object.keys(I18N_BASE);
         const vals = keys.map((k) => I18N_BASE[k]);
-        const r = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ target: _appLang, lines: vals }),
-        });
-        if (r.ok) {
-          const d = await r.json();
-          if (Array.isArray(d.translations) && d.translations.length === keys.length) {
-            const built = {};
-            keys.forEach((k, i) => { built[k] = d.translations[i] || I18N_BASE[k]; });
-            _activeDict = built;
-            store.set('i18n_' + _appLang, built);
-          }
+        const trVals = await translateLinesReliable(vals, _appLang);
+        if (Array.isArray(trVals) && trVals.length === keys.length) {
+          const built = {};
+          keys.forEach((k, i) => { built[k] = trVals[i] || I18N_BASE[k]; });
+          _activeDict = built;
+          store.set('i18n_' + _appLang, built);
         }
       } catch {}
     }
   }
   applyStaticI18n();
   renderNav();
+  updateQueueTab();
   if (typeof renderLyrics === 'function' && Player && Player.current) renderLyrics();
   if (typeof route === 'function') route();
   if (!silent) toast(`${t('language_changed')}: ${info.name}`);
@@ -1610,16 +1707,9 @@ async function translateActiveLyrics() {
     const srcLines = L.lines.length
       ? L.lines.map((l) => l.text || '')
       : String(L.plain || '').split('\n');
-    const r = await fetch('/api/translate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target, lines: srcLines }),
-    });
-    if (!r.ok) throw new Error('translate failed');
-    const d = await r.json();
+    const tr = await translateLinesReliable(srcLines, target);
     if (myReq !== lyricsTransReqId) return;
     if (songId && Player.current && Player.current.videoId !== songId) return;
-    const tr = Array.isArray(d.translations) ? d.translations : [];
     if (L.lines.length) {
       L.translatedLines = tr;
       L.translatedPlain = null;
@@ -1892,15 +1982,16 @@ function renderSideQueue() {
 }
 function updateQueueTab() {
   const n = userQueueCount();
-  $$('.np-tab').forEach((t) => {
-    if (t.dataset.nptab !== 'queue') return;
-    const ic = t.querySelector('svg');
-    t.innerHTML = (ic ? ic.outerHTML : icon('i-queue')) + (n ? `Queue · ${n}` : 'Queue');
+  const qLbl = t('tab_queue');
+  $$('.np-tab').forEach((tab) => {
+    if (tab.dataset.nptab !== 'queue') return;
+    const ic = tab.querySelector('svg');
+    tab.innerHTML = (ic ? ic.outerHTML : icon('i-queue')) + `<span>${esc(n ? `${qLbl} · ${n}` : qLbl)}</span>`;
   });
   [$('#mini-queue'), $('#mini-queue-m')].forEach((b) => {
     if (!b) return;
     b.classList.toggle('has-q', n > 0);
-    b.title = n ? `Queue · ${n}` : 'Queue';
+    b.title = n ? `${qLbl} · ${n}` : qLbl;
   });
 }
 function renderQueue() {
@@ -3042,11 +3133,14 @@ async function viewLibrary(view, tab) {
       : emptyHTML('Nothing saved yet', 'Open any album, playlist or artist and tap Save.', { label: 'Browse moods', go: '#/moods', ic: 'i-save' });
   } else {
     const pls = Library.playlists;
+    const hasApkUpdate = !!(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function');
+    const apkVer = hasApkUpdate && typeof window.BreAndroid.getAppVersion === 'function' ? window.BreAndroid.getAppVersion() : '';
     body = `<div class="lib-actions">
         <button class="pill-btn primary" id="btn-newpl">${icon('i-plus')}<span>New playlist</span></button>
         <button class="pill-btn" id="btn-import">${icon('i-download')}<span>Import YT / Spotify</span></button>
         <button class="pill-btn" id="btn-backup">${icon('i-download')}<span>Backup</span></button>
         <button class="pill-btn" id="btn-restore">${icon('i-upload')}<span>Restore</span></button>
+        ${hasApkUpdate ? `<button class="pill-btn" id="btn-check-update">${icon('i-repeat')}<span>Cek Update${apkVer ? ` (v${esc(apkVer)})` : ''}</span></button>` : ''}
       </div>`;
     const cards = (Library.favorites.length ? likedCardHTML() : '') + pls.map((p) => `<div class="card" data-pl="${p.id}"><div class="art">${coverHTML(p.cover || (p.tracks[0] && p.tracks[0].thumbnail))}<div class="play-ov">${icon('i-play')}</div></div><div class="t">${esc(p.name)}</div><div class="s">${p.tracks.length} songs</div></div>`).join('');
     body += cards
@@ -3091,6 +3185,10 @@ async function viewLibrary(view, tab) {
   if (bk) bk.addEventListener('click', openBackupForm);
   const rs = $('#btn-restore');
   if (rs) rs.addEventListener('click', openRestoreForm);
+  const cu = $('#btn-check-update');
+  if (cu) cu.addEventListener('click', () => {
+    try { window.BreAndroid && window.BreAndroid.checkForUpdate(); } catch {}
+  });
   const fp = $('#fav-play');
   if (fp) fp.addEventListener('click', () => { const q = [...Library.favorites]; playSong(q[0], q, 0, 'Liked Songs'); });
   const fsh = $('#fav-shuffle');
@@ -3565,11 +3663,13 @@ function openNowPlayingMore() {
     ${row('speed', 'i-clock', `Speed · ${Player.speed}×`)}
     ${row('float', 'i-pip', Player.floatOn ? 'Widget on' : 'Widget')}
     ${row('quality', 'i-expand', Player.hq ? 'Quality · Max' : 'Quality · YouTube Music')}
-    ${row('sb', 'i-next', Player.sbEnabled ? 'SponsorBlock on' : 'SponsorBlock')}`;
+    ${row('sb', 'i-next', Player.sbEnabled ? 'SponsorBlock on' : 'SponsorBlock')}
+    ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', `Cek Update APK (v${window.BreAndroid.getAppVersion ? window.BreAndroid.getAppVersion() : ''})`) : ''}`;
   $$('[data-npact]', body).forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.npact;
     if (a === 'eq') { openEqualizerModal(); return; }
     if (a === 'ab') { openAbLoopModal(); return; }
+    if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch {} return; }
     if (a === 'dl') downloadSong(song);
     else if (a === 'share') shareSong(song);
     else if (a === 'cf') cycleCrossfade();
@@ -4883,6 +4983,16 @@ function openEqualizerModal() {
 
 /* ---- Mobile Gestures: Swipe album cover (Next/Prev), Swipe down Now Playing, Pull-to-Refresh ---- */
 function initMobileGestures() {
+  // 0. Prevent accidental 2-finger pinch zoom-in / zoom-out across the entire app
+  document.addEventListener('touchstart', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchmove', (e) => {
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  document.addEventListener('gesturechange', (e) => e.preventDefault());
+
   // 1. Swipe Left / Right on Now Playing album cover -> Next / Previous track
   const artWrap = $('.np-art-wrap');
   if (artWrap) {

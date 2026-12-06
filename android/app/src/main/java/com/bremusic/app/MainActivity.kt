@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
@@ -36,12 +37,14 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -69,9 +72,26 @@ class MainActivity : AppCompatActivity() {
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
+    private var pendingInstallApk: File? = null
+    @Volatile private var updateBusy = false
+    @Volatile private var updateCancelled = false
 
     private val allowedHost: String by lazy {
         Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase()
+    }
+
+    private val installPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        val apk = pendingInstallApk
+        pendingInstallApk = null
+        if (apk != null && apk.exists()) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
+                launchApkInstaller(apk)
+            } else {
+                Toast.makeText(this, "Izin pemasangan aplikasi belum diaktifkan", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -135,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         setupWebView()
         setupBackNavigation()
         requestNotificationPermissionIfNeeded()
-        checkForUpdatesIfConfigured()
+        checkForUpdates(manual = false)
 
         retryButton.setOnClickListener {
             offlineView.visibility = View.GONE
@@ -229,36 +249,279 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkForUpdatesIfConfigured() {
+    private fun isNewerVersion(latestRaw: String, currentRaw: String): Boolean {
+        val a = latestRaw.removePrefix("v").removePrefix("V").split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val b = currentRaw.removePrefix("v").removePrefix("V").split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
+        val len = maxOf(a.size, b.size)
+        for (i in 0 until len) {
+            val av = a.getOrElse(i) { 0 }
+            val bv = b.getOrElse(i) { 0 }
+            if (av > bv) return true
+            if (av < bv) return false
+        }
+        return false
+    }
+
+    private fun checkForUpdates(manual: Boolean) {
         val url = BuildConfig.UPDATE_CHECK_URL
-        if (url.isBlank()) return
+        if (url.isBlank()) {
+            if (manual) {
+                runOnUiThread {
+                    Toast.makeText(this, "Build APK via GitHub Actions untuk mengaktifkan Cek Update otomatis", Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
+        if (updateBusy) {
+            if (manual) runOnUiThread { Toast.makeText(this, "Sedang mengecek pembaruan…", Toast.LENGTH_SHORT).show() }
+            return
+        }
+        updateBusy = true
+        if (manual) runOnUiThread { Toast.makeText(this, "Mengecek pembaruan…", Toast.LENGTH_SHORT).show() }
+
         thread {
             try {
                 val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 5000
-                    readTimeout = 5000
+                    connectTimeout = 7000
+                    readTimeout = 7000
                     setRequestProperty("Accept", "application/vnd.github+json")
                     setRequestProperty("User-Agent", "BreMusic/${BuildConfig.VERSION_NAME}")
                 }
-                if (conn.responseCode != 200) return@thread
+                val code = conn.responseCode
+                if (code != 200) {
+                    if (manual) {
+                        runOnUiThread {
+                            val msg = if (code == 404) "Belum ada rilis di GitHub Releases (v${BuildConfig.VERSION_NAME})" else "Gagal mengecek pembaruan (HTTP $code)"
+                            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    return@thread
+                }
+
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(body)
-                val latestTag = json.optString("tag_name", "").removePrefix("v").trim()
+                val latestTag = json.optString("tag_name", "").removePrefix("v").removePrefix("V").trim()
                 val htmlUrl = json.optString("html_url", "")
-                if (latestTag.isNotEmpty() && latestTag != BuildConfig.VERSION_NAME && htmlUrl.startsWith("https://")) {
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            AlertDialog.Builder(this)
-                                .setTitle("Update Bre Music v$latestTag")
-                                .setMessage("Versi baru Bre Music tersedia (versi saat ini: ${BuildConfig.VERSION_NAME}). Unduh pembaruan sekarang?")
-                                .setPositiveButton("Unduh") { _, _ -> openExternal(Uri.parse(htmlUrl)) }
-                                .setNegativeButton("Nanti", null)
-                                .show()
+                val releaseNotes = json.optString("body", "").trim().take(420)
+
+                // Find best .apk asset (prefer release APK over debug APK)
+                var apkUrl = ""
+                var apkName = "BreMusic-v$latestTag.apk"
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    var fallbackUrl = ""
+                    var fallbackName = apkName
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name", "")
+                        val dl = a.optString("browser_download_url", "")
+                        if (!name.endsWith(".apk", ignoreCase = true) || !dl.startsWith("https://")) continue
+                        if (name.contains("release", ignoreCase = true)) {
+                            apkUrl = dl
+                            apkName = name
+                            break
+                        } else if (fallbackUrl.isEmpty()) {
+                            fallbackUrl = dl
+                            fallbackName = name
                         }
+                    }
+                    if (apkUrl.isEmpty() && fallbackUrl.isNotEmpty()) {
+                        apkUrl = fallbackUrl
+                        apkName = fallbackName
+                    }
+                }
+
+                if (latestTag.isNotEmpty() && isNewerVersion(latestTag, BuildConfig.VERSION_NAME)) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val msg = buildString {
+                            append("Versi terbaru v$latestTag tersedia (versi saat ini: v${BuildConfig.VERSION_NAME}).")
+                            if (releaseNotes.isNotEmpty()) {
+                                append("\n\nCatatan rilis:\n")
+                                append(releaseNotes)
+                            }
+                        }
+                        AlertDialog.Builder(this)
+                            .setTitle("Pembaruan Bre Music v$latestTag")
+                            .setMessage(msg)
+                            .setPositiveButton(if (apkUrl.isNotEmpty()) "Unduh & Pasang" else "Buka GitHub") { _, _ ->
+                                if (apkUrl.isNotEmpty()) {
+                                    downloadAndInstallApk(apkUrl, apkName)
+                                } else if (htmlUrl.startsWith("https://")) {
+                                    openExternal(Uri.parse(htmlUrl))
+                                }
+                            }
+                            .setNegativeButton("Nanti", null)
+                            .show()
+                    }
+                } else if (manual) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Bre Music sudah versi terbaru (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
                     }
                 }
             } catch (_: Exception) {
+                if (manual) {
+                    runOnUiThread {
+                        Toast.makeText(this, "Gagal mengecek pembaruan. Cek koneksi internet.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } finally {
+                updateBusy = false
             }
+        }
+    }
+
+    private fun openWithRedirects(startUrl: String): HttpURLConnection {
+        var current = startUrl
+        for (hop in 0 until 6) {
+            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 20000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "BreMusic/${BuildConfig.VERSION_NAME}")
+            }
+            val code = conn.responseCode
+            if (code in 301..303 || code == 307 || code == 308) {
+                val loc = conn.getHeaderField("Location").orEmpty()
+                conn.disconnect()
+                if (loc.isBlank()) throw IllegalStateException("Redirect kosong")
+                current = URL(URL(current), loc).toString()
+                continue
+            }
+            return conn
+        }
+        throw IllegalStateException("Terlalu banyak redirect")
+    }
+
+    private fun downloadAndInstallApk(apkUrl: String, fileName: String) {
+        updateCancelled = false
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val statusText = TextView(this).apply {
+            text = "Menghubungkan ke GitHub…"
+            textSize = 14f
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = true
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = pad / 2 }
+        }
+        container.addView(statusText)
+        container.addView(progressBar)
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Mengunduh Pembaruan")
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton("Batal") { d, _ ->
+                updateCancelled = true
+                d.dismiss()
+            }
+            .show()
+
+        thread {
+            var targetFile: File? = null
+            try {
+                val dir = File(cacheDir, "updates").apply { if (!exists()) mkdirs() }
+                // Clean old cached APKs
+                dir.listFiles()?.forEach { old -> if (old.name.endsWith(".apk")) old.delete() }
+                val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                val outFile = File(dir, safeName)
+                targetFile = outFile
+
+                val conn = openWithRedirects(apkUrl)
+                if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
+                val total = conn.contentLengthLong
+                var downloaded = 0L
+                val buf = ByteArray(16 * 1024)
+                var lastUi = 0L
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        while (true) {
+                            if (updateCancelled) {
+                                outFile.delete()
+                                return@thread
+                            }
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            val now = System.currentTimeMillis()
+                            if (now - lastUi >= 150) {
+                                lastUi = now
+                                val dlMb = downloaded / (1024.0 * 1024.0)
+                                runOnUiThread {
+                                    if (total > 0) {
+                                        val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                                        val totMb = total / (1024.0 * 1024.0)
+                                        progressBar.isIndeterminate = false
+                                        progressBar.progress = pct
+                                        statusText.text = String.format("Mengunduh… %d%% (%.1f / %.1f MB)", pct, dlMb, totMb)
+                                    } else {
+                                        statusText.text = String.format("Mengunduh… %.1f MB", dlMb)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+
+                runOnUiThread {
+                    if (dlg.isShowing) dlg.dismiss()
+                    if (!updateCancelled && outFile.exists() && outFile.length() > 0) {
+                        installApkFile(outFile)
+                    }
+                }
+            } catch (_: Exception) {
+                targetFile?.delete()
+                runOnUiThread {
+                    if (dlg.isShowing) dlg.dismiss()
+                    if (!updateCancelled) {
+                        Toast.makeText(this, "Gagal mengunduh APK pembaruan", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun installApkFile(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile
+            AlertDialog.Builder(this)
+                .setTitle("Izinkan Pemasangan")
+                .setMessage("Aktifkan izin \"Izinkan dari sumber ini\" untuk Bre Music agar pembaruan APK dapat langsung dipasang.")
+                .setPositiveButton("Buka Pengaturan") { _, _ ->
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName")
+                    )
+                    installPermissionLauncher.launch(intent)
+                }
+                .setNegativeButton("Batal") { _, _ -> pendingInstallApk = null }
+                .show()
+            return
+        }
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Tidak bisa membuka installer APK", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -601,6 +864,11 @@ class MainActivity : AppCompatActivity() {
     inner class BreAndroidBridge {
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun checkForUpdate() {
+            runOnUiThread { checkForUpdates(manual = true) }
+        }
 
         @JavascriptInterface
         fun getEqCapabilities(): String {

@@ -1165,7 +1165,7 @@ app.get('/api/lyrics', async (req, res) => {
 });
 
 
-/* ---------------- text / lyrics translation (Google Translate gtx) ---------------- */
+/* ---------------- text / lyrics translation (multi-provider with fallback) ---------------- */
 const translateCache = new Map();
 function setTranslateCache(key, val) {
   if (translateCache.size > 250) {
@@ -1175,14 +1175,66 @@ function setTranslateCache(key, val) {
   translateCache.set(key, val);
 }
 
+const TR_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
+async function translateChunkClients5(chunkTexts, target) {
+  const body = new URLSearchParams();
+  for (const s of chunkTexts) body.append('q', s);
+  const u = `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=auto&tl=${encodeURIComponent(target)}`;
+  const r = await fetchTimeout(u, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': TR_UA },
+    body: body.toString(),
+  }, 5500);
+  if (!r.ok) throw new Error(`clients5 -> ${r.status}`);
+  const j = await r.json();
+  if (!Array.isArray(j)) throw new Error('clients5 bad payload');
+  if (chunkTexts.length === 1 && typeof j[0] === 'string') return [j[0].trim()];
+  if (j.length === chunkTexts.length) {
+    return j.map((item) => (Array.isArray(item) ? String(item[0] || '') : String(item || '')).trim());
+  }
+  throw new Error('clients5 length mismatch');
+}
+
+async function translateChunkGtx(chunkTexts, target) {
+  const joined = chunkTexts.join('\n');
+  const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t`;
+  const r = await fetchTimeout(u, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8', 'User-Agent': TR_UA },
+    body: new URLSearchParams({ q: joined }).toString(),
+  }, 5500);
+  if (!r.ok) throw new Error(`gtx -> ${r.status}`);
+  const j = await r.json();
+  const full = Array.isArray(j && j[0]) ? j[0].map((seg) => (seg && seg[0]) || '').join('') : '';
+  const split = full.split('\n').map((x) => x.trim());
+  if (split.length === chunkTexts.length) return split;
+  // Best-effort proportional mapping without hammering upstream with 30+ parallel calls
+  return chunkTexts.map((orig, i) => split[i] || orig);
+}
+
+async function translateChunkMyMemory(chunkTexts, target) {
+  const joined = chunkTexts.join('\n');
+  if (joined.length > 480) throw new Error('mymemory chunk too long');
+  const lang = target.split('-')[0];
+  const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(joined)}&langpair=autodetect|${encodeURIComponent(lang)}`;
+  const r = await fetchTimeout(u, { headers: { 'User-Agent': TR_UA } }, 5000);
+  if (!r.ok) throw new Error(`mymemory -> ${r.status}`);
+  const j = await r.json();
+  const txt = j && j.responseData && j.responseData.translatedText;
+  if (!txt || /MYMEMORY WARNING/i.test(txt)) throw new Error('mymemory limit');
+  const split = String(txt).split('\n').map((x) => x.trim());
+  return chunkTexts.map((orig, i) => split[i] || orig);
+}
+
 async function translateBatch(uniqueLines, target) {
   const chunks = [];
   let cur = [];
   let curLen = 0;
   for (let i = 0; i < uniqueLines.length; i++) {
     const line = uniqueLines[i];
-    const addLen = line.length + 12;
-    if (cur.length && curLen + addLen > 1800) {
+    const addLen = line.length + 10;
+    if (cur.length >= 24 || (cur.length && curLen + addLen > 1400)) {
       chunks.push(cur);
       cur = [];
       curLen = 0;
@@ -1193,41 +1245,18 @@ async function translateBatch(uniqueLines, target) {
   if (cur.length) chunks.push(cur);
 
   const out = new Array(uniqueLines.length).fill('');
-  await Promise.all(chunks.map(async (chunk) => {
-    const joined = chunk.map((c) => c.text).join('\n');
-    const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t`;
-    const r = await fetchTimeout(u, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      },
-      body: new URLSearchParams({ q: joined }).toString(),
-    }, 7000);
-    if (!r.ok) throw new Error(`translate -> ${r.status}`);
-    const j = await r.json();
-    const full = Array.isArray(j && j[0]) ? j[0].map((seg) => (seg && seg[0]) || '').join('') : '';
-    const split = full.split('\n');
-    if (split.length === chunk.length) {
-      for (let k = 0; k < chunk.length; k++) out[chunk[k].idx] = split[k].trim();
-    } else {
-      // Fallback: translate each line individually if newline count shifted
-      await Promise.all(chunk.map(async (c) => {
-        try {
-          const r2 = await fetchTimeout(u, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-            body: new URLSearchParams({ q: c.text }).toString(),
-          }, 5000);
-          if (!r2.ok) return;
-          const j2 = await r2.json();
-          out[c.idx] = Array.isArray(j2 && j2[0]) ? j2[0].map((s) => (s && s[0]) || '').join('').trim() : c.text;
-        } catch {
-          out[c.idx] = c.text;
-        }
-      }));
+  for (const chunk of chunks) {
+    const texts = chunk.map((c) => c.text);
+    let res = null;
+    for (const provider of [translateChunkClients5, translateChunkGtx, translateChunkMyMemory]) {
+      try {
+        res = await provider(texts, target);
+        if (Array.isArray(res) && res.length === texts.length) break;
+      } catch {}
     }
-  }));
+    if (!res) throw new Error('All translation providers unavailable');
+    for (let k = 0; k < chunk.length; k++) out[chunk[k].idx] = res[k] || '';
+  }
   return out;
 }
 

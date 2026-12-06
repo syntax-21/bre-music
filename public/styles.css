@@ -64,7 +64,7 @@ html[data-theme="light"] {
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { height: 100%; }
+html, body { height: 100%; touch-action: pan-x pan-y; overscroll-behavior: none; }
 body {
   background: var(--bg);
   color: var(--text);
@@ -1607,6 +1607,8 @@ body.hq-audio #yt-player {
   #nowplaying {
     bottom: calc(var(--navm-h) + env(safe-area-inset-bottom));
     margin-bottom: 0 !important;
+    touch-action: pan-y;
+    overscroll-behavior: contain;
   }
   #nav-mobile .nav-item {
     flex: 1; flex-direction: column; gap: 4px; font-size: 10.5px; padding: 8px 0;
@@ -1658,7 +1660,7 @@ body.hq-audio #yt-player {
   .np-tab { padding: 6px 12px; font-size: 12px; flex-shrink: 0; }
   .np-pane { padding: 4px 0; }
   #np-player.active {
-    justify-content: space-between;
+    justify-content: space-evenly;
     gap: 8px;
     overflow: hidden;
     padding: 4px 0 6px;
@@ -1701,7 +1703,8 @@ body.hq-audio #yt-player {
   .np-actions .pill-btn span { display: none; }
   .np-actions .pill-btn .ic { width: 20px; height: 20px; }
   #np-speed span, #np-quality span { display: inline; font-size: 11px; font-weight: 800; }
-  #np-lyric-preview { min-height: 16px; font-size: 12.5px; }
+  #np-lyric-preview { min-height: 0; font-size: 12.5px; }
+  #np-lyric-preview:empty { display: none; }
 }
 
 

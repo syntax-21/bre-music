@@ -11,13 +11,16 @@ android {
         applicationId = "com.bremusic.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
 
         // Change this URL if you redeploy Bre Music to another domain.
         buildConfigField("String", "BASE_URL", "\"https://bre-music.vercel.app/\"")
-        // Optional: set to "https://api.github.com/repos/<user>/<repo>/releases/latest" to enable in-app APK update alerts.
-        buildConfigField("String", "UPDATE_CHECK_URL", "\"\"")
+        // Automatically uses your GitHub repository when built in GitHub Actions (GITHUB_REPOSITORY=owner/repo),
+        // or set UPDATE_REPO env var / replace fallback string for local Android Studio builds.
+        val ghRepo = System.getenv("GITHUB_REPOSITORY") ?: System.getenv("UPDATE_REPO") ?: ""
+        val updateUrl = if (ghRepo.isNotBlank()) "https://api.github.com/repos/$ghRepo/releases/latest" else ""
+        buildConfigField("String", "UPDATE_CHECK_URL", "\"$updateUrl\"")
     }
 
     signingConfigs {

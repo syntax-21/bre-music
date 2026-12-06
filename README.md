@@ -57,12 +57,13 @@
 - **Custom Cover & Share Playlist Link:** ganti sampul playlist lokal dari galeri dan bagikan playlist via tautan `#/sharepl/...` agar teman bisa langsung pratinjau, putar, & simpan dalam 1 tap.
 - **Bre Wrapped (Kartu Statistik):** buat & unduh/bagikan kartu visual `1080×1350` PNG berisi total putar, total menit, Top 5 Artis, dan Top 5 Lagu dari **Library → Stats**.
 
-### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.2.0`)
-- **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, dan **Pull-to-Refresh** di bagian atas halaman.
+### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.3.0`)
+- **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, **Pull-to-Refresh** di bagian atas halaman, dan anti pinch-zoom agar layar tetap stabil.
 - **Kontrol Lock Screen & Headset/TWS:** `MediaSessionCompat` + `MediaStyle` Notification lengkap dengan cover album & tombol Previous / Play-Pause / Next / Tutup.
 - **Auto-Pause Saat Headset / TWS Terputus:** otomatis mem-pause musik (`ACTION_AUDIO_BECOMING_NOISY`) saat kabel headset dicabut atau Bluetooth TWS terputus.
 - **Home Screen Widget Android:** widget pemutar mini langsung di layar utama HP Android (cover, judul, artis, Previous / Play-Pause / Next).
-- **Auto-Update Checker (APK)** & **Install PWA 1-Tap** (`beforeinstallprompt`, 0 peringatan Play Protect).
+- **In-App Check Update & Auto-Download APK dari GitHub:** aplikasi otomatis mengecek **GitHub Releases** saat dibuka (dan punya tombol manual **Cek Update** di Library & menu `⋮`). Jika ada versi lebih baru, pengguna cukup klik **Unduh & Pasang** → APK otomatis diunduh dengan progress bar langsung di dalam aplikasi dan membuka installer Android!
+- **Install PWA 1-Tap** (`beforeinstallprompt`, 0 peringatan Play Protect).
 
 ---
 
@@ -131,8 +132,9 @@ Menggunakan **Signed Release APK** (`debuggable=false`, R8 minified, dan ditanda
    - `ANDROID_KEY_ALIAS` → `bremusic`
    - `ANDROID_KEY_PASSWORD` → password key
 4. **Push ke `main`** atau jalankan tab **Actions → Build Android APK → Run workflow**.
-   - Jika 4 secrets terisi → otomatis menghasilkan **`BreMusic-Release-APK`** (`BreMusic-release.apk`).
-   - Jika secrets belum diisi → otomatis fallback menghasilkan **`BreMusic-Debug-APK`** (`BreMusic-debug.apk`).
+   - Jika 4 secrets terisi → otomatis membangun **`BreMusic-Release-APK`** (`BreMusic-release.apk`).
+   - Jika secrets belum diisi → otomatis fallback membangun **`BreMusic-Debug-APK`** (`BreMusic-debug.apk`).
+   - Workflow juga otomatis mempublikasikan APK ke **GitHub Releases** (`v<versionName>`) dan menanamkan URL repo GitHub kamu ke APK, sehingga fitur **Cek Update & Unduh Otomatis** di dalam aplikasi Android langsung bekerja setiap kali kamu menaikkan `versionName` di `android/app/build.gradle.kts`!
 
 > **Alternatif 0 Peringatan Play Protect:** buka **[bre-music.vercel.app](https://bre-music.vercel.app)** di Chrome / Brave Android lalu klik tombol **App / Install** (atau menu **⋮ → Install app**).
 
@@ -175,18 +177,18 @@ bre-music/
 │   ├── build.gradle.kts                     # Konfigurasi Gradle proyek
 │   ├── settings.gradle.kts                  # Pengaturan modul & repositori
 │   └── app/
-│       ├── build.gradle.kts                 # Config APK (v1.2.0, minSdk 24, targetSdk 35, Signing)
+│       ├── build.gradle.kts                 # Config APK (v1.3.0, minSdk 24, targetSdk 35, Auto-Update)
 │       └── src/main/
-│           ├── AndroidManifest.xml          # Izin, Foreground Media Service & Home Widget receiver
+│           ├── AndroidManifest.xml          # Izin, FileProvider, Foreground Service & Home Widget
 │           ├── java/com/bremusic/app/
-│           │   ├── MainActivity.kt          # WebView, EQ/BassBoost, Media bridge, IME & update check
+│           │   ├── MainActivity.kt          # WebView, EQ, Media bridge, IME & In-App APK Updater
 │           │   ├── BackgroundWebView.kt     # Menjaga audio aktif saat layar mati/background
 │           │   ├── MusicPlaybackService.kt  # Foreground Service, MediaSession & TWS noisy auto-pause
 │           │   └── BreMusicWidgetProvider.kt# Home Screen Widget Android (4×1 resizable)
-│           └── res/                         # Layout, widget, ikon media, & launcher mipmap
+│           └── res/                         # Layout, widget, file_paths, ikon media, & mipmap
 ├── .github/workflows/
 │   ├── ci.yml                               # Static check JS & validasi JSON
-│   └── build-apk.yml                        # Auto-build Signed Release APK / Debug APK
+│   └── build-apk.yml                        # Auto-build APK & publish ke GitHub Releases
 ├── api/index.js                             # Entry serverless Vercel
 ├── server.js                                # Server Express API proxy
 ├── vercel.json                              # Konfigurasi routing & build Vercel
