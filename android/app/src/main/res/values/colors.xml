@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_black">#000000</color>
+    <color name="bg_obsidian">#09090B</color>
+    <color name="surface_dark">#121212</color>
+    <color name="accent_green">#1DB954</color>
+    <color name="accent_green_bright">#22F072</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_muted">#B3B3B3</color>
+</resources>
