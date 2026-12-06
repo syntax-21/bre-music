@@ -160,7 +160,7 @@ class MusicPlaybackService : Service() {
                 val conn = URL(urlStr).openConnection().apply {
                     connectTimeout = 4000
                     readTimeout = 4000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 BreMusic/1.1")
+                    setRequestProperty("User-Agent", "Mozilla/5.0 BreMusic/${BuildConfig.VERSION_NAME}")
                 }
                 val bmp = conn.getInputStream().use { BitmapFactory.decodeStream(it) } ?: return@execute
                 val scaled = Bitmap.createScaledBitmap(bmp, 256, 256, true)

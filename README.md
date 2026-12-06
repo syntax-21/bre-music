@@ -57,7 +57,7 @@
 - **Custom Cover & Share Playlist Link:** ganti sampul playlist lokal dari galeri dan bagikan playlist via tautan `#/sharepl/...` agar teman bisa langsung pratinjau, putar, & simpan dalam 1 tap.
 - **Bre Wrapped (Kartu Statistik):** buat & unduh/bagikan kartu visual `1080×1350` PNG berisi total putar, total menit, Top 5 Artis, dan Top 5 Lagu dari **Library → Stats**.
 
-### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.3.0`)
+### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.0.0`)
 - **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, **Pull-to-Refresh** di bagian atas halaman, dan anti pinch-zoom agar layar tetap stabil.
 - **Kontrol Lock Screen & Headset/TWS:** `MediaSessionCompat` + `MediaStyle` Notification lengkap dengan cover album & tombol Previous / Play-Pause / Next / Tutup.
 - **Auto-Pause Saat Headset / TWS Terputus:** otomatis mem-pause musik (`ACTION_AUDIO_BECOMING_NOISY`) saat kabel headset dicabut atau Bluetooth TWS terputus.
@@ -177,7 +177,7 @@ bre-music/
 │   ├── build.gradle.kts                     # Konfigurasi Gradle proyek
 │   ├── settings.gradle.kts                  # Pengaturan modul & repositori
 │   └── app/
-│       ├── build.gradle.kts                 # Config APK (v1.3.0, minSdk 24, targetSdk 35, Auto-Update)
+│       ├── build.gradle.kts                 # Config APK (v1.0.0, minSdk 24, targetSdk 35, Auto-Update)
 │       └── src/main/
 │           ├── AndroidManifest.xml          # Izin, FileProvider, Foreground Service & Home Widget
 │           ├── java/com/bremusic/app/
