@@ -654,12 +654,24 @@ app.get('/api/download-progress', async (req, res) => {
   }
 });
 
-/* resolve a YT Music / YouTube URL (playlist, album, artist, song) into an app route */
+/* resolve a YT Music / YouTube / Spotify URL (playlist, album, artist, song) into an app route */
 app.get('/api/resolve', async (req, res) => {
   try {
     const raw = String(req.query.url || '').trim();
     let u;
     try { u = new URL(raw.includes('://') ? raw : 'https://' + raw); } catch { return res.status(400).json({ error: 'Invalid URL' }); }
+    const host = u.hostname.toLowerCase();
+    // Spotify public playlist / album / track links
+    if (host === 'open.spotify.com' || host.endsWith('.spotify.com')) {
+      const sm = u.pathname.match(/\/(?:intl-[a-z-]+\/)?(playlist|album|track)\/([A-Za-z0-9]{10,32})/);
+      if (sm) return res.json({ kind: 'spotify', type: sm[1], id: sm[2] });
+      return res.status(400).json({ error: 'Paste a public Spotify playlist, album, or track link.' });
+    }
+    // Short youtu.be/<id> links
+    if (host === 'youtu.be') {
+      const vid = u.pathname.replace(/^\/+/, '').split('/')[0];
+      if (/^[\w-]{6,20}$/.test(vid)) return res.json({ kind: 'song', videoId: vid, playlistId: u.searchParams.get('list') || null });
+    }
     const list = u.searchParams.get('list');
     const v = u.searchParams.get('v');
     const m = u.pathname.match(/\/(playlist|channel|browse|watch)\/?([^/]*)?/);
@@ -667,15 +679,99 @@ app.get('/api/resolve', async (req, res) => {
     if (v) return res.json({ kind: 'song', videoId: v, playlistId: list || null });
     if (m && m[1] === 'channel' && m[2]) return res.json({ kind: 'artist', id: m[2] });
     if (m && m[1] === 'browse' && m[2]) return res.json({ kind: m[2].startsWith('MPRE') ? 'album' : 'playlist', id: m[2] });
-    return res.status(400).json({ error: 'Could not recognize this link. Paste a YouTube Music playlist/album/song link.' });
+    return res.status(400).json({ error: 'Could not recognize this link. Paste a YouTube Music or Spotify playlist/album/song link.' });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
 
+/* ---------------- Spotify public embed -> YouTube Music matcher ---------------- */
+async function matchYtmSong(title, artist) {
+  const q = `${title || ''} ${artist || ''}`.replace(/\u00a0/g, ' ').trim();
+  if (!q) return null;
+  try {
+    const d = await yt('search', { query: q, params: SEARCH_PARAMS.songs });
+    const shelf = findFirst(d, 'musicShelfRenderer');
+    const first = shelf && (shelf.contents || []).find((c) => c && c.musicResponsiveListItemRenderer);
+    if (first) {
+      const it = parseListItem(first.musicResponsiveListItemRenderer);
+      if (it && it.videoId) return it;
+    }
+    // Fallback general search if songs filter had no hit
+    const d2 = await yt('search', { query: q });
+    for (const sh of findAll(d2, 'musicShelfRenderer')) {
+      for (const c of sh.contents || []) {
+        if (!c || !c.musicResponsiveListItemRenderer) continue;
+        const it = parseListItem(c.musicResponsiveListItemRenderer);
+        if (it && it.videoId) return it;
+      }
+    }
+    return null;
+  } catch { return null; }
+}
+
+app.get('/api/spotify-import', async (req, res) => {
+  try {
+    const type = String(req.query.type || '').toLowerCase();
+    const id = String(req.query.id || '').trim();
+    if (!['playlist', 'album', 'track'].includes(type) || !/^[A-Za-z0-9]{10,32}$/.test(id)) {
+      return res.status(400).json({ error: 'Invalid Spotify link' });
+    }
+    const r = await fetchTimeout(`https://open.spotify.com/embed/${type}/${id}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+    }, 6000);
+    if (!r.ok) return res.status(502).json({ error: 'Could not read Spotify page (may be private)' });
+    const html = await r.text();
+    const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">([\s\S]*?)<\/script>/);
+    if (!m) return res.status(502).json({ error: 'Could not parse Spotify embed data' });
+    const data = JSON.parse(m[1]);
+    const entity = data && data.props && data.props.pageProps && data.props.pageProps.state && data.props.pageProps.state.data && data.props.pageProps.state.data.entity;
+    if (!entity) return res.status(404).json({ error: 'Spotify playlist/track not found or private' });
+
+    const name = String(entity.name || entity.title || 'Spotify Import').trim();
+    const cover = (entity.coverArt && Array.isArray(entity.coverArt.sources) && entity.coverArt.sources[0] && entity.coverArt.sources[0].url)
+      || (entity.visualIdentity && entity.visualIdentity.image && entity.visualIdentity.image[0] && entity.visualIdentity.image[0].url)
+      || null;
+
+    let rawTracks = [];
+    if (type === 'track') {
+      const artists = Array.isArray(entity.artists) ? entity.artists.map((a) => a.name).join(', ') : (entity.subtitle || '');
+      rawTracks = [{ title: entity.name || entity.title || '', artist: artists }];
+    } else if (Array.isArray(entity.trackList)) {
+      rawTracks = entity.trackList.map((tr) => ({
+        title: String(tr.title || '').trim(),
+        artist: String(tr.subtitle || '').replace(/\u00a0/g, ' ').trim(),
+      })).filter((x) => x.title);
+    }
+    if (!rawTracks.length) return res.status(404).json({ error: 'No tracks found in Spotify link' });
+
+    const slice = rawTracks.slice(0, 35);
+    const matched = new Array(slice.length).fill(null);
+    let cursor = 0;
+    const workers = Array.from({ length: Math.min(5, slice.length) }, async () => {
+      while (cursor < slice.length) {
+        const idx = cursor++;
+        const item = slice[idx];
+        const hit = await matchYtmSong(item.title, item.artist);
+        if (hit) matched[idx] = hit;
+      }
+    });
+    await Promise.all(workers);
+    const tracks = matched.filter(Boolean);
+    res.json({ name, cover, total: rawTracks.length, tracks });
+  } catch (e) {
+    res.status(500).json({ error: e.message || 'Spotify import failed' });
+  }
+});
+
 /* ---------------- lyrics: multi-strategy matcher ----------------
-   LRCLIB (synced) -> LRCLIB fuzzy -> YouTube Music (plain)
-   -> NetEase (synced/plain) -> lyrics.ovh (plain). */
+   YouTube Music (direct browseId or resolved via videoId)
+   -> LRCLIB (exact + multi-variant fuzzy) -> NetEase (synced/plain)
+   -> Textyl (synced) -> Kugou (synced) -> lyrics.ovh (plain)
+   -> Deezer canonical title/artist fallback retry. */
 
 function displayTitle(t) {
   const raw = String(t || '').trim();
@@ -693,16 +789,31 @@ function cleanTitle(t) {
   return String(t || '')
     .replace(/\((feat|ft|with|prod)[^)]*\)/gi, '')
     .replace(/\[(feat|ft|with|prod)[^\]]*\]/gi, '')
-    .replace(/\((official|lyric|lyrics|audio|video|visualizer|music video|mv|hd|4k|remaster(ed)?( \d{4})?|live|acoustic|explicit|clean)[^)]*\)/gi, '')
-    .replace(/\[[^\]]*(official|lyric|audio|video|remaster|visualizer|live|mv)[^\]]*\]/gi, '')
+    .replace(/\((official|lyric|lyrics|lirik|audio|video|visualizer|music video|mv|hd|4k|remaster(ed)?( \d{4})?|live|acoustic|explicit|clean|from\s+the[^)]*|from\s+"[^"]*"|ost[^)]*|original\s+soundtrack[^)]*|soundtrack[^)]*|cover[^)]*|remix[^)]*|slowed[^)]*|speed\s*up[^)]*|sped\s*up[^)]*|nightcore[^)]*|karaoke[^)]*|full\s+album[^)]*)[^)]*\)/gi, '')
+    .replace(/\[[^\]]*(official|lyric|lirik|audio|video|remaster|visualizer|live|mv|ost|soundtrack|cover|remix|slowed|sped|karaoke)[^\]]*\]/gi, '')
     .replace(/[\(\[]\s*(4k|hd|hq|8d( audio)?|1080p|720p)\s*[\)\]]/gi, '')
-    .replace(/\s*-\s*(official|lyric|lyrics|audio|video|visualizer|topic).*/gi, '')
+    .replace(/\s*\|\s*.*$/g, '')
+    .replace(/\s*-\s*(official|lyric|lyrics|lirik|audio|video|visualizer|topic|cover).*/gi, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
+function bareTitle(t) {
+  return cleanTitle(t)
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\s+(?:feat\.?|ft\.?|with)\s+.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+const META_NOISE_RE = /^(lagu|song|video|single|ep|album|track|playlist|artist|artis|music|musik|\d{1,2}[:.]\d{2}(?:[:.]\d{2})?|\d{4}|\d[\d.,\s]*(?:k|m|b|rb|jt|miliar)?\s*(?:views?|plays?|pemutaran|ditonton|x\s*ditonton|kali\s*diputar)?)$/i;
+function cleanArtistRaw(a) {
+  const parts = String(a || '').split(/\s*[•·]\s*/).map((s) => s.trim()).filter(Boolean);
+  const picked = parts.find((p) => !META_NOISE_RE.test(p)) || parts[0] || '';
+  return picked.replace(/\s*-\s*topic$/i, '').trim();
+}
 function primaryArtist(a) {
-  return String(a || '')
-    .split(/\s*[,&•·]\s*|\s+(?:feat\.?|ft\.?|with|x|vs\.?)\s+/i)[0]
+  return cleanArtistRaw(a)
+    .split(/\s*[,&]\s*|\s+(?:feat\.?|ft\.?|with|x|vs\.?)\s+/i)[0]
     .replace(/\s*-\s*topic$/i, '')
     .trim();
 }
@@ -832,59 +943,147 @@ async function textylLyrics(title, artist) {
   } catch { return null; }
 }
 
+async function kugouLyrics(title, artist) {
+  const q = `${title || ''} ${artist || ''}`.trim();
+  if (!q) return null;
+  try {
+    const r = await fetchTimeout(
+      `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encodeURIComponent(q)}`,
+      { headers: { 'User-Agent': 'Mozilla/5.0' } },
+      3500
+    );
+    if (!r.ok) return null;
+    const j = await r.json();
+    const cands = Array.isArray(j && j.candidates) ? j.candidates : [];
+    let best = null, bestScore = 0;
+    for (const c of cands.slice(0, 6)) {
+      const score = simScore(c.song, title) * 2 + simScore(c.singer, artist);
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    if (!best || bestScore < 1.35) return null;
+    const r2 = await fetchTimeout(
+      `https://lyrics.kugou.com/download?ver=1&client=pc&id=${encodeURIComponent(best.id)}&accesskey=${encodeURIComponent(best.accesskey)}&fmt=lrc&charset=utf8`,
+      { headers: { 'User-Agent': 'Mozilla/5.0' } },
+      3500
+    );
+    if (!r2.ok) return null;
+    const j2 = await r2.json();
+    if (!j2 || !j2.content) return null;
+    const raw = Buffer.from(j2.content, 'base64').toString('utf8').replace(/\r\n/g, '\n').trim();
+    const hasTime = /\[\d+:\d+/.test(raw);
+    if (hasTime && raw.length > 40) {
+      const plain = raw.replace(/\[[^\]]+\]/g, '').replace(/\n{3,}/g, '\n\n').trim();
+      return { synced: raw, plain: plain || null };
+    }
+    return raw.length > 24 ? { synced: null, plain: raw } : null;
+  } catch { return null; }
+}
+
+async function deezerCanonical(title, artist) {
+  const q = `${title || ''} ${artist || ''}`.trim();
+  if (!q) return null;
+  try {
+    const r = await fetchTimeout(`https://api.lyrics.ovh/suggest/${encodeURIComponent(q)}`, {}, 3500);
+    if (!r.ok) return null;
+    const j = await r.json();
+    const list = Array.isArray(j && j.data) ? j.data : [];
+    for (const item of list.slice(0, 5)) {
+      const t = item.title_short || item.title || '';
+      const a = (item.artist && item.artist.name) || '';
+      if (!t || !a) continue;
+      if (simScore(t, title) >= 0.45 || (artist && simScore(a, artist) >= 0.5)) {
+        return { title: t, artist: a, duration: Number(item.duration) || 0 };
+      }
+    }
+    return null;
+  } catch { return null; }
+}
+
+async function resolveYtmLyricsBrowseId(videoId) {
+  if (!videoId || !/^[\w-]{6,20}$/.test(String(videoId))) return null;
+  try {
+    const d = await yt('next', { videoId: String(videoId), isAudioOnly: true });
+    for (const tab of findAll(d, 'tabRenderer')) {
+      const id = tab && tab.endpoint && tab.endpoint.browseEndpoint && tab.endpoint.browseEndpoint.browseId;
+      if (id && id.startsWith('MPLYt')) return id;
+    }
+    return null;
+  } catch { return null; }
+}
+
 function extractYtmLyrics(d) {
+  // Check timed lyrics if YouTube Music returned them
+  const timedList = findAll(d, 'timedLyricsData').flat().filter((x) => x && x.lyricLine);
+  if (timedList.length >= 4) {
+    const synced = timedList.map((x) => {
+      const ms = Number((x.cueRange && x.cueRange.startTimeMilliseconds) || 0);
+      const sec = ms / 1000;
+      const m = Math.floor(sec / 60);
+      const s = (sec % 60).toFixed(2).padStart(5, '0');
+      return `[${m}:${s}]${String(x.lyricLine || '').trim()}`;
+    }).join('\n');
+    const plain = timedList.map((x) => String(x.lyricLine || '').trim()).join('\n');
+    if (synced.length > 40) return { synced, plain };
+  }
   for (const shelf of findAll(d, 'musicDescriptionShelfRenderer')) {
     const lyr = text(shelf.description);
-    if (lyr && lyr.length > 20) return lyr;
+    if (lyr && lyr.length > 20) return { synced: null, plain: lyr };
   }
   for (const block of findAll(d, 'formattedDescription')) {
     const lyr = text(block);
-    if (lyr && lyr.length > 40 && lyr.split('\n').length > 4) return lyr;
+    if (lyr && lyr.length > 40 && lyr.split('\n').length > 4) return { synced: null, plain: lyr };
   }
   return null;
 }
 
 app.get('/api/lyrics', async (req, res) => {
-  const { title = '', artist = '', duration = 0, browseId = '' } = req.query;
+  const { title = '', artist = '', duration = 0, browseId = '', videoId = '' } = req.query;
   try {
     const ct = cleanTitle(title);
+    const bt = bareTitle(title);
     const pa = primaryArtist(artist);
     let tUse = ct || title;
-    let aUse = pa || artist;
+    let aUse = pa || cleanArtistRaw(artist);
     const dash = String(tUse).match(/^(.{2,48}?)\s*[-–—]\s+(.+)$/);
     if (dash && (!aUse || simScore(dash[1], aUse) >= 0.45)) {
       aUse = aUse || dash[1];
       tUse = dash[2];
     }
+    const tShort = bt && bt !== tUse ? bt : bareTitle(tUse);
 
     let synced = null, plain = null, source = null;
 
-    // 1) YouTube Music lyrics for this exact video (plain, but correct)
-    if (browseId) {
+    // 1) YouTube Music lyrics (use passed browseId, or resolve directly from videoId!)
+    const ytmPromise = (async () => {
       try {
+        const bid = browseId || (videoId ? await resolveYtmLyricsBrowseId(videoId) : null);
+        if (!bid) return null;
         const body = {
           context: { client: { ...CONTEXT.client, hl: 'id', gl: 'ID' } },
-          browseId,
+          browseId: bid,
         };
         const r = await fetchTimeout(`${YTM}/browse?prettyPrint=false`, {
           method: 'POST',
           headers: HEADERS,
           body: JSON.stringify(body),
         }, 4500);
-        if (r.ok) {
-          const d = await r.json();
-          const lyr = extractYtmLyrics(d);
-          if (lyr) { plain = lyr; source = 'YouTube Music'; }
-        }
-      } catch {}
-    }
+        if (!r.ok) return null;
+        return extractYtmLyrics(await r.json());
+      } catch { return null; }
+    })();
 
-    // 2) LRCLIB exact (synced preferred) — parallel
-    const exactHits = await Promise.all([
+    // 2) LRCLIB exact (synced preferred) — parallel with YTM browse
+    const exactQueries = [
       lrclibGet(tUse, aUse, duration),
       lrclibGet(tUse, aUse, 0),
-      title && title !== tUse ? lrclibGet(cleanTitle(title), pa, 0) : null,
-    ]);
+    ];
+    if (tShort && tShort !== tUse) exactQueries.push(lrclibGet(tShort, aUse, duration), lrclibGet(tShort, aUse, 0));
+    const [ytmRes, ...exactHits] = await Promise.all([ytmPromise, ...exactQueries]);
+
+    if (ytmRes) {
+      if (ytmRes.synced) { synced = ytmRes.synced; plain = ytmRes.plain; source = 'YouTube Music'; }
+      else if (ytmRes.plain) { plain = ytmRes.plain; source = 'YouTube Music'; }
+    }
     for (const hit of exactHits) {
       if (!hit) continue;
       synced = synced || hit.syncedLyrics || null;
@@ -893,17 +1092,20 @@ app.get('/api/lyrics', async (req, res) => {
       if (synced) break;
     }
 
-    // 3) Fuzzy LRCLIB + other catalogs in parallel when still no synced
+    // 3) Fuzzy LRCLIB + NetEase + Kugou + Textyl + lyrics.ovh in parallel when still no synced
     if (!synced) {
-      const [s1, s2, s3, ne, ovh, tx] = await Promise.all([
+      const qTitle = tShort || tUse;
+      const [s1, s2, s3, s4, ne, kg, ovh, tx] = await Promise.all([
         lrclibSearch({ track_name: tUse, artist_name: aUse }),
-        lrclibSearch({ q: `${tUse} ${aUse}`.trim() }),
-        lrclibSearch({ track_name: tUse }),
-        neteaseLyrics(tUse, aUse),
-        plain ? null : lyricsOvh(tUse, aUse),
-        textylLyrics(tUse, aUse),
+        lrclibSearch({ q: `${qTitle} ${aUse}`.trim() }),
+        lrclibSearch({ track_name: qTitle }),
+        tShort && tShort !== tUse ? lrclibSearch({ track_name: tShort, artist_name: aUse }) : [],
+        neteaseLyrics(qTitle, aUse),
+        kugouLyrics(qTitle, aUse),
+        plain ? null : lyricsOvh(qTitle, aUse),
+        textylLyrics(qTitle, aUse),
       ]);
-      const best = pickBest([].concat(s1 || [], s2 || [], s3 || []), tUse, aUse, duration);
+      const best = pickBest([].concat(s1 || [], s2 || [], s3 || [], s4 || []), qTitle, aUse, duration);
       if (best) {
         synced = best.syncedLyrics || synced;
         plain = plain || best.plainLyrics;
@@ -917,6 +1119,14 @@ app.get('/api/lyrics', async (req, res) => {
         plain = ne.plain;
         source = source || 'NetEase';
       }
+      if (!synced && kg && kg.synced) {
+        synced = kg.synced;
+        plain = plain || kg.plain;
+        source = 'KuGou';
+      } else if (!plain && kg && kg.plain) {
+        plain = kg.plain;
+        source = source || 'KuGou';
+      }
       if (!synced && tx) {
         synced = tx;
         source = 'Textyl';
@@ -924,6 +1134,27 @@ app.get('/api/lyrics', async (req, res) => {
       if (!synced && !plain && ovh) {
         plain = ovh;
         source = 'lyrics.ovh';
+      }
+    }
+
+    // 4) Last-resort canonical metadata resolver (Deezer suggest -> re-query LRCLIB & lyrics.ovh)
+    if (!synced && !plain) {
+      const canon = await deezerCanonical(tShort || tUse, aUse);
+      if (canon && (canon.title !== tUse || canon.artist !== aUse)) {
+        const [cExact, cSearch, cOvh] = await Promise.all([
+          lrclibGet(canon.title, canon.artist, canon.duration || duration),
+          lrclibSearch({ q: `${canon.title} ${canon.artist}`.trim() }),
+          lyricsOvh(canon.title, canon.artist),
+        ]);
+        const cHit = cExact || pickBest(cSearch || [], canon.title, canon.artist, canon.duration || duration);
+        if (cHit) {
+          synced = cHit.syncedLyrics || null;
+          plain = cHit.plainLyrics || null;
+          source = 'LRCLIB';
+        } else if (cOvh) {
+          plain = cOvh;
+          source = 'lyrics.ovh';
+        }
       }
     }
 

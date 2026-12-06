@@ -75,6 +75,9 @@ try {
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14V4zM5 7h7v2H7v8h8v-4h2v6H5V7z"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3.1a15.6 15.6 0 0 0-1.4-3.6A8.1 8.1 0 0 1 18.9 8zM12 4.1c.9 1.2 1.6 2.5 2 3.9h-4c.4-1.4 1.1-2.7 2-3.9zM4.3 14a8.2 8.2 0 0 1 0-4h3.5a16.5 16.5 0 0 0 0 4H4.3zm.8 2h3.1c.3 1.3.8 2.5 1.4 3.6A8.1 8.1 0 0 1 5.1 16zm3.1-8H5.1a8.1 8.1 0 0 1 4.5-3.6A15.6 15.6 0 0 0 8.2 8zM12 19.9c-.9-1.2-1.6-2.5-2-3.9h4c-.4 1.4-1.1 2.7-2 3.9zm2.3-5.9H9.7a14.4 14.4 0 0 1 0-4h4.6a14.4 14.4 0 0 1 0 4zm.1 5.6c.6-1.1 1.1-2.3 1.4-3.6h3.1a8.1 8.1 0 0 1-4.5 3.6zm1.8-5.6a16.5 16.5 0 0 0 0-4h3.5a8.2 8.2 0 0 1 0 4h-3.5z"/></symbol>
   <symbol id="i-translate" viewBox="0 0 24 24"><path d="M12.9 15.1 10.3 12.6l.03-.03A17.5 17.5 0 0 0 14 6h3V4h-7V2H8v2H1v2h11.2a15.3 15.3 0 0 1-3.1 5.3 15 15 0 0 1-2.3-3.3H4.8a17.2 17.2 0 0 0 3 4.6L2.7 17.6 4.1 19l5-5 3.1 3.1.7-2zm5.6-5.1h-2L12 22h2l1.1-3h4.8l1.1 3h2l-4.5-12zm-2.6 7 1.6-4.3L19.1 17h-3.2z"/></symbol>
+  <symbol id="i-eq" viewBox="0 0 24 24"><path d="M7 3h2v10H7V3zm0 14h2v4H7v-4zm-2-2h6v2H5v-2zm6-12h2v4h-2V3zm0 8h2v10h-2V11zm-2-2h6v2H9V9zm6-6h2v12h-2V3zm0 16h2v2h-2v-2zm-2-2h6v2h-6v-2z"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM5 5h14v9.2l-3.6-3.6a1 1 0 0 0-1.4 0L10.5 14l-2.1-2.1a1 1 0 0 0-1.4 0L5 14V5zm4 3.5A1.5 1.5 0 1 1 7.5 7 1.5 1.5 0 0 1 9 8.5z"/></symbol>
+  <symbol id="i-car" viewBox="0 0 24 24"><path d="M18.9 6c-.2-.6-.8-1-1.4-1H6.5c-.6 0-1.2.4-1.4 1L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6zM6.8 6.5h10.4l1.1 3.5H5.7l1.1-3.5zM7.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></symbol>
 </svg>
 
 <div id="app">
@@ -118,6 +121,10 @@ try {
         <span data-i18n="search_placeholder">What do you want to play?</span>
       </button>
       <div class="tb-actions">
+        <button id="pwa-install-btn" class="pwa-install-btn hidden" title="Install Bre Music App">
+          <svg class="ic"><use href="#i-download"/></svg>
+          <span>Install</span>
+        </button>
         <button id="lang-toggle" class="tb-lang-btn" title="Language">
           <svg class="ic"><use href="#i-globe"/></svg>
           <span id="lang-code">ID</span>
@@ -127,6 +134,7 @@ try {
         </button>
       </div>
     </div>
+    <div id="ptr-indicator" aria-hidden="true"><span>↻</span></div>
     <div id="view"></div>
   </main>
 
@@ -186,11 +194,12 @@ try {
       </div>
       <div class="np-body">
         <section id="np-player" class="np-pane active">
-          <div class="np-art-wrap"><img id="np-art" alt="" /></div>
+          <div class="np-art-wrap"><img id="np-art" alt="" /><canvas id="np-viz" width="320" height="44" aria-hidden="true"></canvas></div>
           <div class="np-meta">
             <div id="np-title">—</div>
             <div id="np-artist">—</div>
           </div>
+          <button type="button" id="np-ab-pill" class="np-ab-pill hidden" title="A-B Loop"></button>
           <div class="np-seek">
             <span id="np-cur">0:00</span>
             <input type="range" id="np-range" min="0" max="1000" value="0" />
@@ -223,6 +232,12 @@ try {
         </section>
         <section id="np-lyrics" class="np-pane">
           <div class="lyrics-tools">
+            <div id="lyrics-offset-wrap" class="lyrics-offset-wrap hidden" title="Geser timing lirik">
+              <button type="button" id="lrc-off-minus" class="lrc-off-btn" aria-label="Earlier">-0.5s</button>
+              <button type="button" id="lrc-off-val" class="lrc-off-val" title="Reset offset">0.0s</button>
+              <button type="button" id="lrc-off-plus" class="lrc-off-btn" aria-label="Later">+0.5s</button>
+            </div>
+            <button type="button" id="lyrics-card-btn" class="lyrics-karaoke" title="Share Lyrics Card"><svg class="ic"><use href="#i-image"/></svg></button>
             <button type="button" id="lyrics-trans-btn" class="lyrics-trans-btn" title="Translate lyrics">
               <svg class="ic"><use href="#i-translate"/></svg>
               <span id="lyrics-trans-label" data-i18n="translate">Translate</span>
@@ -235,6 +250,26 @@ try {
         <section id="np-queue" class="np-pane"><div id="queue-list"></div></section>
         <section id="np-related" class="np-pane"><div id="related-list" class="loading-note">Loading…</div></section>
       </div>
+    </div>
+  </div>
+
+  <!-- Driving mode (fullscreen large controls) -->
+  <div id="driving-mode" class="hidden" aria-label="Driving mode">
+    <div class="dm-top">
+      <span class="dm-badge"><svg class="ic"><use href="#i-car"/></svg><span>Driving Mode</span></span>
+      <button type="button" id="dm-close" class="pill-btn"><svg class="ic"><use href="#i-x"/></svg><span data-i18n="close">Close</span></button>
+    </div>
+    <div class="dm-center">
+      <div id="dm-title">—</div>
+      <div id="dm-artist">—</div>
+    </div>
+    <div class="dm-controls">
+      <button type="button" id="dm-prev" class="dm-btn" title="Previous"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button type="button" id="dm-play" class="dm-btn dm-play" title="Play/Pause"><svg class="ic"><use href="#i-play"/></svg></button>
+      <button type="button" id="dm-next" class="dm-btn" title="Next"><svg class="ic"><use href="#i-next"/></svg></button>
+    </div>
+    <div class="dm-foot">
+      <button type="button" id="dm-like" class="pill-btn"><svg class="ic"><use href="#i-heart-o"/></svg><span data-i18n="favorite">Favorite</span></button>
     </div>
   </div>
 
@@ -268,8 +303,9 @@ try {
     </div>
   </div>
 
-  <!-- hidden YouTube player + canvas/video used for OS Picture-in-Picture (recent apps) -->
+  <!-- hidden YouTube player + local offline audio + canvas/video used for OS Picture-in-Picture -->
   <div id="yt-holder"><div id="yt-player"></div></div>
+  <audio id="local-audio" preload="metadata"></audio>
   <canvas id="pip-canvas" width="360" height="640"></canvas>
   <video id="pip-video" muted playsinline autoplay></video>
 </div>

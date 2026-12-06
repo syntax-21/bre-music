@@ -2,6 +2,7 @@ package com.bremusic.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -10,6 +11,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -36,6 +39,7 @@ import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -45,6 +49,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -59,6 +66,9 @@ class MainActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var playbackServiceStarted = false
+
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
 
     private val allowedHost: String by lazy {
         Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase()
@@ -77,14 +87,33 @@ class MainActivity : AppCompatActivity() {
         fileUploadCallback = null
         if (callback == null) return@registerForActivityResult
 
-        val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data)
-        callback.onReceiveValue(uris)
+        if (result.resultCode != Activity.RESULT_OK || result.data == null) {
+            callback.onReceiveValue(null)
+            return@registerForActivityResult
+        }
+
+        val data = result.data!!
+        val clip = data.clipData
+        if (clip != null && clip.itemCount > 0) {
+            val uris = Array(clip.itemCount) { i -> clip.getItemAt(i).uri }
+            callback.onReceiveValue(uris)
+        } else {
+            val uris = WebChromeClient.FileChooserParams.parseResult(result.resultCode, data)
+            callback.onReceiveValue(uris)
+        }
     }
 
-    private val exitReceiver = object : BroadcastReceiver() {
+    private val serviceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == MusicPlaybackService.ACTION_APP_EXIT) {
-                finishAndRemoveTask()
+            when (intent?.action) {
+                MusicPlaybackService.ACTION_APP_EXIT -> finishAndRemoveTask()
+                MusicPlaybackService.ACTION_MEDIA_CMD -> {
+                    val cmd = intent.getStringExtra(MusicPlaybackService.EXTRA_CMD).orEmpty()
+                    if (cmd.isNotEmpty()) {
+                        val js = "window.__breMediaCmd && window.__breMediaCmd(${JSONObject.quote(cmd)});"
+                        webView.evaluateJavascript(js, null)
+                    }
+                }
             }
         }
     }
@@ -101,10 +130,12 @@ class MainActivity : AppCompatActivity() {
         retryButton = findViewById(R.id.retryButton)
 
         setupEdgeToEdge()
-        registerExitReceiver()
+        registerServiceReceiver()
+        initAudioEffects()
         setupWebView()
         setupBackNavigation()
         requestNotificationPermissionIfNeeded()
+        checkForUpdatesIfConfigured()
 
         retryButton.setOnClickListener {
             offlineView.visibility = View.GONE
@@ -120,6 +151,26 @@ class MainActivity : AppCompatActivity() {
         } else {
             webView.restoreState(savedInstanceState)
         }
+    }
+
+    private fun initAudioEffects() {
+        try {
+            equalizer = Equalizer(0, 0).apply { enabled = false }
+        } catch (_: Exception) {
+            equalizer = null
+        }
+        try {
+            bassBoost = BassBoost(0, 0).apply { enabled = false }
+        } catch (_: Exception) {
+            bassBoost = null
+        }
+    }
+
+    private fun releaseAudioEffects() {
+        try { equalizer?.release() } catch (_: Exception) {}
+        try { bassBoost?.release() } catch (_: Exception) {}
+        equalizer = null
+        bassBoost = null
     }
 
     private fun setupEdgeToEdge() {
@@ -140,13 +191,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun registerExitReceiver() {
-        val filter = IntentFilter(MusicPlaybackService.ACTION_APP_EXIT)
+    private fun registerServiceReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(MusicPlaybackService.ACTION_APP_EXIT)
+            addAction(MusicPlaybackService.ACTION_MEDIA_CMD)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(exitReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(serviceReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(exitReceiver, filter)
+            registerReceiver(serviceReceiver, filter)
         }
     }
 
@@ -175,6 +229,39 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun checkForUpdatesIfConfigured() {
+        val url = BuildConfig.UPDATE_CHECK_URL
+        if (url.isBlank()) return
+        thread {
+            try {
+                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "BreMusic/${BuildConfig.VERSION_NAME}")
+                }
+                if (conn.responseCode != 200) return@thread
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val latestTag = json.optString("tag_name", "").removePrefix("v").trim()
+                val htmlUrl = json.optString("html_url", "")
+                if (latestTag.isNotEmpty() && latestTag != BuildConfig.VERSION_NAME && htmlUrl.startsWith("https://")) {
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            AlertDialog.Builder(this)
+                                .setTitle("Update Bre Music v$latestTag")
+                                .setMessage("Versi baru Bre Music tersedia (versi saat ini: ${BuildConfig.VERSION_NAME}). Unduh pembaruan sekarang?")
+                                .setPositiveButton("Unduh") { _, _ -> openExternal(Uri.parse(htmlUrl)) }
+                                .setNegativeButton("Nanti", null)
+                                .show()
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         webView.setBackgroundColor(Color.BLACK)
@@ -195,7 +282,6 @@ class MainActivity : AppCompatActivity() {
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-            // Remove "; wv" marker so YouTube IFrame player treats this as standard mobile Chrome.
             userAgentString = userAgentString.replace("; wv)", ")").replace("Version/4.0 ", "")
         }
 
@@ -262,9 +348,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 super.onReceivedTitle(view, title)
-                val clean = title.orEmpty()
-                    .replace(" • Bre Music", "")
-                    .trim()
+                val clean = title.orEmpty().replace(" • Bre Music", "").trim()
                 if (clean.isNotEmpty() && !clean.equals("Bre Music", ignoreCase = true)) {
                     MusicPlaybackService.updateTitle(this@MainActivity, clean)
                 }
@@ -281,6 +365,9 @@ class MainActivity : AppCompatActivity() {
                     val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
+                    }
+                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                        intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                     }
                     fileChooserLauncher.launch(intent)
                     true
@@ -322,10 +409,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Hooks <a download href="blob:..."> clicks (used by Bre Music backup JSON & MP3 blob downloads)
-     * so files are saved cleanly into Android's Downloads folder.
-     */
     private fun injectBlobDownloadBridge(view: WebView?) {
         val js = """
             (function() {
@@ -408,7 +491,7 @@ class MainActivity : AppCompatActivity() {
             val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             dm.enqueue(request)
             Toast.makeText(this, "Mengunduh $fileName…", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(this, "Gagal mengunduh file", Toast.LENGTH_SHORT).show()
         }
     }
@@ -420,9 +503,14 @@ class MainActivity : AppCompatActivity() {
                     exitFullscreen()
                     return
                 }
-                // First let Bre Music close any open modal or Now Playing sheet cleanly.
                 val closeOverlayJs = """
                     (function() {
+                      var dm = document.getElementById('driving-mode');
+                      if (dm && !dm.classList.contains('hidden')) {
+                        var dmc = document.getElementById('dm-close');
+                        if (dmc) dmc.click();
+                        return 'closed';
+                      }
                       var m = document.getElementById('modal');
                       if (m && !m.classList.contains('hidden')) {
                         var mc = document.getElementById('modal-cancel');
@@ -446,7 +534,6 @@ class MainActivity : AppCompatActivity() {
                     if (webView.canGoBack()) {
                         webView.goBack()
                     } else {
-                        // Move to background like a native music player so audio keeps playing.
                         moveTaskToBack(true)
                     }
                 }
@@ -471,7 +558,85 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyNativeEqPreset(presetName: String) {
+        val eq = equalizer ?: return
+        try {
+            val bands = eq.numberOfBands.toInt().coerceAtLeast(1)
+            val range = eq.bandLevelRange
+            val minLv = range[0].toInt()
+            val maxLv = range[1].toInt()
+            val span = (maxLv - minLv).coerceAtLeast(1)
+
+            // Normalized band curves (-1.0..1.0) mapped across available device bands
+            val curve: DoubleArray = when (presetName.lowercase()) {
+                "bass" -> doubleArrayOf(0.85, 0.55, 0.10, -0.05, 0.05)
+                "pop" -> doubleArrayOf(-0.10, 0.30, 0.45, 0.25, -0.10)
+                "rock" -> doubleArrayOf(0.55, 0.25, -0.15, 0.35, 0.60)
+                "jazz" -> doubleArrayOf(0.30, 0.15, -0.10, 0.25, 0.35)
+                "vocal" -> doubleArrayOf(-0.30, 0.10, 0.65, 0.50, 0.10)
+                "electronic" -> doubleArrayOf(0.75, 0.30, -0.10, 0.35, 0.70)
+                else -> doubleArrayOf(0.0, 0.0, 0.0, 0.0, 0.0)
+            }
+
+            if (presetName.lowercase() == "flat") {
+                for (i in 0 until bands) eq.setBandLevel(i.toShort(), 0.toShort())
+                eq.enabled = false
+                return
+            }
+
+            eq.enabled = true
+            for (i in 0 until bands) {
+                val pos = if (bands == 1) 0.0 else i.toDouble() / (bands - 1) * (curve.size - 1)
+                val lo = pos.toInt().coerceIn(0, curve.size - 1)
+                val hi = (lo + 1).coerceIn(0, curve.size - 1)
+                val frac = pos - lo
+                val norm = curve[lo] + (curve[hi] - curve[lo]) * frac
+                val level = (norm * (span * 0.45)).toInt().coerceIn(minLv, maxLv).toShort()
+                eq.setBandLevel(i.toShort(), level)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     inner class BreAndroidBridge {
+        @JavascriptInterface
+        fun getAppVersion(): String = BuildConfig.VERSION_NAME
+
+        @JavascriptInterface
+        fun getEqCapabilities(): String {
+            return JSONObject().apply {
+                put("supported", equalizer != null || bassBoost != null)
+                put("equalizer", equalizer != null)
+                put("bassBoost", bassBoost != null)
+            }.toString()
+        }
+
+        @JavascriptInterface
+        fun setEqPreset(presetName: String) {
+            runOnUiThread { applyNativeEqPreset(presetName) }
+        }
+
+        @JavascriptInterface
+        fun setBassBoost(strength: Int) {
+            runOnUiThread {
+                try {
+                    val bb = bassBoost ?: return@runOnUiThread
+                    val clamped = strength.coerceIn(0, 1000).toShort()
+                    bb.enabled = clamped > 0
+                    if (clamped > 0) bb.setStrength(clamped)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun updateMediaState(title: String, artist: String, artUrl: String, isPlaying: Boolean) {
+            runOnUiThread {
+                startPlaybackServiceIfAllowed()
+                MusicPlaybackService.updateMedia(this@MainActivity, title, artist, artUrl, isPlaying)
+            }
+        }
+
         @JavascriptInterface
         fun showKeyboard() {
             runOnUiThread {
@@ -527,10 +692,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        try {
-            unregisterReceiver(exitReceiver)
-        } catch (_: Exception) {
-        }
+        try { unregisterReceiver(serviceReceiver) } catch (_: Exception) {}
+        releaseAudioEffects()
         if (isFinishing) {
             MusicPlaybackService.stop(this)
             webView.destroy()

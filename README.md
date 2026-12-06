@@ -5,11 +5,11 @@
 <h1 align="center">Bre Music</h1>
 
 <p align="center">
-  <strong>Pemutar musik Web, PWA & Android APK gratis</strong> bergaya Spotify dengan katalog <a href="https://music.youtube.com">YouTube Music</a> — tanpa akun, mendukung 48 bahasa, terjemahan lirik, dan pemutaran latar belakang.
+  <strong>Pemutar musik Web, PWA & Android APK gratis</strong> bergaya Spotify dengan katalog <a href="https://music.youtube.com">YouTube Music</a> — tanpa akun, 48 bahasa, terjemahan & kartu lirik, import Spotify, pemutar offline + ID3 cover, equalizer, crossfade, A–B loop, mode berkendara, widget layar utama Android, dan Signed Release APK.
 </p>
 
 <p align="center">
-  <a href="https://bre-music.vercel.app"><strong>Buka Bre Music (Web)</strong></a>
+  <a href="https://bre-music.vercel.app"><strong>Buka Bre Music (Web / PWA)</strong></a>
   ·
   <a href="#build-aplikasi-android-apk"><strong>Build Android APK</strong></a>
   ·
@@ -22,9 +22,9 @@
 
 ## Ringkasan
 
-**Bre Music** adalah pemutar musik modern lintas platform (browser desktop, mobile PWA, dan aplikasi Android APK) tanpa login atau registrasi. Seluruh koleksi pribadi (favorit, playlist lokal, riwayat, statistik, tema, preferensi bahasa) tersimpan aman di perangkatmu dan bisa dipindahkan kapan saja lewat **Backup / Restore JSON**.
+**Bre Music** adalah pemutar musik modern lintas platform (browser desktop, mobile PWA tanpa peringatan Play Protect, dan aplikasi Android APK) tanpa login atau registrasi. Seluruh koleksi (favorit, playlist lokal + custom cover, lagu offline + cover ID3, riwayat, statistik Bre Wrapped, tema, preset equalizer, crossfade, offset lirik, dan bahasa) tersimpan di perangkatmu dan dapat dipindahkan kapan saja lewat **Backup / Restore JSON**.
 
-> **Catatan:** Audio diputar melalui YouTube IFrame resmi. Bre Music adalah proyek independen dan tidak berafiliasi dengan YouTube, Google, maupun Spotify.
+> **Catatan:** Audio streaming diputar melalui YouTube IFrame resmi. Bre Music adalah proyek independen dan tidak berafiliasi dengan YouTube, Google, maupun Spotify.
 
 ---
 
@@ -32,41 +32,37 @@
 
 ### 1. Multi-Bahasa (48 Bahasa Dunia & Daerah)
 - Mendukung **48 bahasa** termasuk Bahasa Indonesia, English, Bahasa Melayu, Basa Jawa, Basa Sunda, 日本語, 한국어, 中文 (简体/繁體), العربية, हिन्दी, ไทย, Tiếng Việt, Tagalog, Español, Français, Deutsch, Português, Italiano, Русский, Türkçe, dan lainnya.
-- Mendukung layout **RTL** otomatis untuk bahasa Arab, Ibrani, Persia, dan Urdu.
-- Tombol pemilih bahasa tersedia langsung di **topbar** (Desktop) maupun di sudut kanan atas **Home** (Smartphone/APK) lengkap dengan kotak pencarian bahasa.
-- Rak katalog YouTube Music (Home, Charts, Moods, Search) ikut menyesuaikan bahasa yang dipilih (`?hl=`).
+- Layout **RTL** otomatis untuk bahasa Arab, Ibrani, Persia, dan Urdu.
+- Tombol pemilih bahasa tersedia langsung di **topbar** (Desktop) dan sudut kanan atas **Home** (Smartphone/APK) lengkap dengan pencarian bahasa, serta rak katalog YouTube Music ikut menyesuaikan (`?hl=`).
 
-### 2. Lirik Sinkron, Mode Karaoke & Terjemahan Lirik
-- Pengambilan lirik otomatis multi-sumber (**YouTube Music**, **LRCLIB**, **NetEase**, **Textyl**, **lyrics.ovh**).
-- Lirik sinkron mengikuti detik lagu — ketuk baris mana saja untuk langsung loncat ke bagian tersebut.
-- **Mode Karaoke** untuk tampilan teks besar.
-- **Terjemahan Lirik 48 Bahasa:** pilih bahasa terjemahan langsung dari tab **Lirik** (`Terjemahkan` / `Asli (Matikan)`). Hasil terjemahan tampil rapi tepat di bawah setiap baris lirik asli (baik lirik sinkron maupun teks biasa) dan tetap aktif otomatis saat pindah ke lagu berikutnya.
+### 2. Lirik Sinkron, Terjemahan 48 Bahasa, Geser Timing & Share Lyrics Card
+- **7 Strategi & Sumber Lirik:** YouTube Music (resolve otomatis via `videoId`/`browseId`), **LRCLIB**, **NetEase Cloud Music**, **KuGou Music**, **Textyl**, **lyrics.ovh**, serta **Deezer Canonical Resolver** untuk membersihkan judul OST/cover/remix panjang.
+- **Geser Timing Lirik (`-0.5s` / `+0.5s` / Reset):** selaraskan lirik sinkron jika intro video sedikit berbeda — tersimpan otomatis per lagu.
+- **Share Lyrics Card (ala Spotify):** pilih 1–5 baris lirik favorit di tab Lirik → dirender menjadi kartu estetik `1080×1350` PNG (gradien warna cover album + cover + terjemahan + badge Bre Music) siap diunduh atau dibagikan ke IG Story / WhatsApp Status.
+- **Pencarian Lirik Manual:** kolom pencarian langsung di tab Lirik jika video non-resmi/remix tidak ketemu otomatis.
+- **Mode Karaoke** + **Terjemahan Lirik 48 Bahasa** langsung di bawah setiap baris asli.
 
-### 3. Pemutar Stabil & Anti-Macet
-- **Kualitas Adaptif Default:** pemutar menggunakan kualitas adaptif ringan agar audio tetap lancar di jaringan seluler tanpa terjebak buffering video berat. Opsi **Quality Max** tetap tersedia di menu `⋮` bila ingin bitrate maksimum.
-- **Watchdog Auto-Recovery:**
-  - Otomatis melakukan *nudge* (`seekTo` + `play`) jika buffering/waktu lagu macet **7 detik**.
-  - Otomatis memuat ulang stream di detik terakhir jika macet **14,5 detik**.
-  - Otomatis melewati track jika tetap tidak merespons di **25 detik** saat online.
-  - Otomatis melanjutkan lagu saat terjadi pause tak terduga atau ketika koneksi internet sempat terputus lalu kembali online.
-- **Kontrol Lengkap:** Shuffle, Repeat (mati / semua / satu), kecepatan `0.5×–2×`, *Preview* lagu tanpa memutus lagu yang sedang jalan, *Play next* / *Add to queue*, *SponsorBlock* (auto-skip intro/sponsor), *Sleep timer*, *Floating Widget* / *Picture-in-Picture*, *Share*, dan *Download MP3*.
+### 3. Pemutar Pro: Anti-Macet, Crossfade, A–B Loop, Equalizer, Visualizer & Mode Berkendara
+- **Kualitas Adaptif + Watchdog Auto-Recovery:** streaming stabil di jaringan seluler, otomatis *nudge* di 7 detik, *reload stream* di 14,5 detik, *skip* aman di 25 detik, auto-resume saat ter-pause mendadak, dan otomatis lanjut ketika koneksi kembali online. Opsi **Quality Max** tetap tersedia di menu `⋮`.
+- **Crossfade Antar Lagu (`Off / 3s / 5s / 8s / 10s`):** transisi *fade-out* dan *fade-in* halus antar lagu.
+- **A–B Loop:** tandai detik awal (A) dan akhir (B) untuk mengulang bagian *reff*, solo instrumen, atau belajar lirik.
+- **Equalizer & Bass Boost:** preset **Flat, Bass Boost, Pop, Rock, Jazz, Vocal, Electronic** + slider **Bass Boost (0–100%)** memakai DSP hardware Android native di APK.
+- **Audio Visualizer:** gelombang spektrum langsung di cover *Now Playing* (real-time Web Audio FFT untuk lagu Offline + animasi adaptif warna cover untuk streaming).
+- **Driving Mode (Mode Berkendara):** layar penuh kontras tinggi dengan tombol Prev / Play-Pause / Next ekstra besar + *Screen Wake Lock* agar aman dipakai saat berkendara.
+- **Kontrol Lengkap:** Shuffle, Repeat, kecepatan `0.5×–2×`, *Preview* lagu, *Play next* / *Add to queue*, *SponsorBlock*, *Sleep timer*, *Floating Widget / PiP*, *Share*, dan *Download MP3*.
 
-### 4. Pengalaman Smartphone & Aplikasi Android (APK)
-- **Navigasi Mobile Responsif:** bottom navigation bar (`Home`, `Search`, `Charts`, `Your Library`) tetap dapat diklik langsung bahkan saat layar *Now Playing* sedang terbuka.
-- **Keyboard Instan di Search:** mengetuk tab **Search** atau area kotak pencarian langsung memfokuskan input dan membuka keyboard di semua smartphone.
-- **Native Android WebView (`android/`):**
-  - Mendukung **Android 7.0 – Android 15** (`minSdk 24` – `targetSdk 35`) serta semua arsitektur HP & emulator (`ARM64`, `x86`, `x86_64`).
-  - **Background Playback:** *Foreground Service* + `BackgroundWebView` menjaga audio tetap berjalan saat layar HP mati atau pindah aplikasi, lengkap dengan notifikasi judul lagu & tombol **Tutup**.
-  - **Download & Restore Native:** *Download MP3* dan *Backup JSON* langsung tersimpan ke folder `Downloads`, dan *Restore JSON* mendukung file picker Android.
-  - **Tombol Back Pintar:** menutup modal / *Now Playing* terlebih dahulu, lalu riwayat halaman, sebelum memindahkan aplikasi ke latar belakang tanpa memutus musik.
+### 4. Library Pintar: Offline MP3 + ID3 Cover, Import Spotify, Custom Cover & Bre Wrapped
+- **Tab Offline + Pembaca Tag ID3v2:** import file **MP3 / M4A / WAV / OGG / FLAC** di **Your Library → Offline** — otomatis membaca **judul, artis, album, dan cover art asli yang tertanam di MP3** lalu menyimpannya di IndexedDB untuk diputar tanpa internet.
+- **Import Playlist dari Spotify & YouTube Music:** tempel link publik **Spotify** (`open.spotify.com/playlist|album|track/...`) maupun **YouTube Music / youtu.be** → otomatis dicocokkan ke katalog YouTube Music dan dibuatkan playlist lengkap dengan cover-nya.
+- **Custom Cover & Share Playlist Link:** ganti sampul playlist lokal dari galeri dan bagikan playlist via tautan `#/sharepl/...` agar teman bisa langsung pratinjau, putar, & simpan dalam 1 tap.
+- **Bre Wrapped (Kartu Statistik):** buat & unduh/bagikan kartu visual `1080×1350` PNG berisi total putar, total menit, Top 5 Artis, dan Top 5 Lagu dari **Library → Stats**.
 
-### 5. Koleksi & Eksplorasi Tanpa Akun
-| Menu | Fitur |
-| --- | --- |
-| **Home** | Sapaan waktu sesuai bahasa, *Recently played*, *Mix for you*, *Liked Songs*, playlist lokal, *Saved*, rak YouTube Music |
-| **Search** | Saran ketik otomatis, filter (*All, Songs, Videos, Albums, Artists, Playlists*), *Top result*, riwayat pencarian, *Browse all* mood & genre |
-| **Charts** | Tangga lagu, playlist genre, artis teratas |
-| **Your Library** | Tab *Playlists*, *Favorites*, *Saved*, *History*, *Stats*, buat/ubah/urutkan playlist, import dari tautan YouTube Music, serta *Backup / Restore JSON* (termasuk tema, volume, bahasa, & bahasa terjemahan lirik) |
+### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.2.0`)
+- **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, dan **Pull-to-Refresh** di bagian atas halaman.
+- **Kontrol Lock Screen & Headset/TWS:** `MediaSessionCompat` + `MediaStyle` Notification lengkap dengan cover album & tombol Previous / Play-Pause / Next / Tutup.
+- **Auto-Pause Saat Headset / TWS Terputus:** otomatis mem-pause musik (`ACTION_AUDIO_BECOMING_NOISY`) saat kabel headset dicabut atau Bluetooth TWS terputus.
+- **Home Screen Widget Android:** widget pemutar mini langsung di layar utama HP Android (cover, judul, artis, Previous / Play-Pause / Next).
+- **Auto-Update Checker (APK)** & **Install PWA 1-Tap** (`beforeinstallprompt`, 0 peringatan Play Protect).
 
 ---
 
@@ -77,7 +73,7 @@
 | `Space` | Play / Pause |
 | `Shift` + `→` | Lagu berikutnya |
 | `Shift` + `←` | Lagu sebelumnya |
-| `Esc` | Tutup *Now Playing* |
+| `Esc` | Tutup Driving Mode / Modal / *Now Playing* |
 | `L` | Ganti tema Gelap / Terang |
 | `M` | Mute / Unmute |
 | `P` | Buka / Tutup Widget Mengambang |
@@ -101,8 +97,6 @@ Lalu buka **http://localhost:3000** di browser.
 
 ## Deploy ke Vercel
 
-Proyek ini sudah dikonfigurasi untuk Vercel melalui `vercel.json` dan `api/index.js`.
-
 ```bash
 npm i -g vercel
 cd bre-music
@@ -112,25 +106,41 @@ vercel --prod
 
 Atau lewat dashboard Vercel: **Add New Project → Import Git Repository → pilih repo Bre Music → Deploy**.
 
-> *(Opsional)* Jika layanan konverter download memerlukan API key, tambahkan environment variable `LOADER_API_KEY` di pengaturan proyek Vercel.
+> *(Opsional)* Tambahkan environment variable `LOADER_API_KEY` di Vercel bila layanan konverter MP3 memintanya.
 
 ---
 
-## Build Aplikasi Android (APK)
+## Build Aplikasi Android (APK) & Mengurangi Peringatan Play Protect
 
-Proyek Android Studio WebView berada di folder `android/` dengan `applicationId = com.bremusic.app` dan diarahkan ke `https://bre-music.vercel.app/`.
+Proyek Android WebView berada di `android/` (`com.bremusic.app`, `minSdk 24` / Android 7.0 – `targetSdk 35` / Android 15, kompatibel HP Android & emulator `ARM64`/`x86`/`x86_64`).
 
-### Cara 1 — Otomatis lewat GitHub Actions *(Tanpa Install Android Studio)*
-1. Push kode ke branch `main` (atau buka tab **Actions → Build Android APK → Run workflow**).
-2. Tunggu build selesai (~2–3 menit).
-3. Buka hasil run → bagian **Artifacts** → unduh **`BreMusic-APK`**.
-4. Ekstrak file `.zip` lalu install **`BreMusic-debug.apk`** di HP Android atau emulator (BlueStacks, LDPlayer, MuMu, AVD, dll.).
+### Cara 1 — Signed Release APK via GitHub Actions *(Direkomendasikan)*
+Menggunakan **Signed Release APK** (`debuggable=false`, R8 minified, dan ditandatangani dengan *release keystore* tetap) jauh lebih ramah terhadap Google Play Protect dibanding APK debug.
 
-### Cara 2 — Manual lewat Android Studio
+1. **Buat 1 file Release Keystore tetap** (cukup sekali di PC yang punya JDK / `keytool`):
+   ```bash
+   keytool -genkey -v -keystore bremusic-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias bremusic
+   ```
+2. **Ubah file `.jks` ke Base64** (PowerShell Windows):
+   ```powershell
+   [Convert]::ToBase64String([IO.File]::ReadAllBytes("bremusic-release.jks")) | Set-Clipboard
+   ```
+3. **Tambahkan 4 Secrets di GitHub** (*Settings → Secrets and variables → Actions → New repository secret*):
+   - `ANDROID_KEYSTORE_BASE64` → hasil Base64 dari langkah 2
+   - `ANDROID_KEYSTORE_PASSWORD` → password keystore
+   - `ANDROID_KEY_ALIAS` → `bremusic`
+   - `ANDROID_KEY_PASSWORD` → password key
+4. **Push ke `main`** atau jalankan tab **Actions → Build Android APK → Run workflow**.
+   - Jika 4 secrets terisi → otomatis menghasilkan **`BreMusic-Release-APK`** (`BreMusic-release.apk`).
+   - Jika secrets belum diisi → otomatis fallback menghasilkan **`BreMusic-Debug-APK`** (`BreMusic-debug.apk`).
+
+> **Alternatif 0 Peringatan Play Protect:** buka **[bre-music.vercel.app](https://bre-music.vercel.app)** di Chrome / Brave Android lalu klik tombol **App / Install** (atau menu **⋮ → Install app**).
+
+### Cara 2 — Manual via Android Studio
 1. Buka **Android Studio → Open** → pilih folder `android/`.
 2. Tunggu **Gradle Sync** selesai.
-3. *(Opsional)* Ganti nilai `BASE_URL` di `android/app/build.gradle.kts` jika menggunakan domain sendiri.
-4. Klik **Build → Build Bundle(s) / APK(s) → Build APK(s)** (atau **Generate Signed App Bundle / APK** untuk versi rilis).
+3. *(Opsional)* Ubah `BASE_URL` atau `UPDATE_CHECK_URL` di `android/app/build.gradle.kts`.
+4. Pilih **Build → Generate Signed App Bundle / APK** (untuk Release) atau **Build APK(s)** (untuk Debug).
 
 ---
 
@@ -138,14 +148,15 @@ Proyek Android Studio WebView berada di folder `android/` dengan `applicationId 
 
 | Endpoint | Metode | Fungsi |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Katalog beranda, tangga lagu, dan mood/genre (mendukung `?hl=`) |
-| `/api/search`, `/api/suggest` | `GET` | Pencarian katalog & saran otomatis (mendukung `?hl=` dan `?filter=`) |
+| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Katalog beranda, tangga lagu, mood/genre (mendukung `?hl=`) |
+| `/api/search`, `/api/suggest` | `GET` | Pencarian katalog & saran otomatis (mendukung `?hl=` & `?filter=`) |
 | `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, halaman album/artis/playlist |
-| `/api/lyrics` | `GET` | Pengambilan lirik sinkron & teks biasa multi-sumber |
+| `/api/lyrics` | `GET` | Lirik sinkron & teks biasa (YTM, LRCLIB, NetEase, KuGou, Textyl, OVH, Deezer) |
 | `/api/translate` | `POST` | Terjemahan lirik & UI ke 48 bahasa dengan deduplikasi & cache |
+| `/api/spotify-import` | `GET` | Import playlist/album/lagu publik Spotify & pencocokan ke YouTube Music |
 | `/api/sponsorblock` | `GET` | Segmen intro/sponsor untuk auto-skip |
 | `/api/download-start`, `/api/download-progress` | `GET` | Konversi & unduh MP3 |
-| `/api/thumb`, `/api/resolve` | `GET` | Proxy cover album (CORS-safe) & resolver link YouTube Music |
+| `/api/thumb`, `/api/resolve` | `GET` | Proxy cover album (CORS-safe) & resolver link YouTube Music / YouTube / Spotify |
 
 ---
 
@@ -154,9 +165,9 @@ Proyek Android Studio WebView berada di folder `android/` dengan `applicationId 
 ```text
 bre-music/
 ├── public/                                  # Frontend SPA + PWA (HTML, CSS, JS, icon)
-│   ├── index.html                           # Markup utama, SVG sprite & PWA meta
-│   ├── app.js                               # SPA router, player + stall watchdog, i18n, lirik
-│   ├── styles.css                           # Tema gelap/terang & layout responsif mobile/desktop
+│   ├── index.html                           # Markup, Driving Mode, Visualizer, PWA & <audio>
+│   ├── app.js                               # SPA, YTM + Offline + ID3, EQ, Crossfade, A-B, Cards
+│   ├── styles.css                           # Tema gelap/terang, responsif & animasi mobile
 │   ├── manifest.webmanifest                 # Konfigurasi PWA Bre Music
 │   ├── sw.js                                # Service worker ringan (network pass-through)
 │   └── icon-512.png / logo-mark.png / ...   # Set lengkap ikon Bre Music (32px–512px)
@@ -164,17 +175,18 @@ bre-music/
 │   ├── build.gradle.kts                     # Konfigurasi Gradle proyek
 │   ├── settings.gradle.kts                  # Pengaturan modul & repositori
 │   └── app/
-│       ├── build.gradle.kts                 # Config APK (minSdk 24, targetSdk 35, BASE_URL)
+│       ├── build.gradle.kts                 # Config APK (v1.2.0, minSdk 24, targetSdk 35, Signing)
 │       └── src/main/
-│           ├── AndroidManifest.xml          # Izin internet, notifikasi & foreground media service
+│           ├── AndroidManifest.xml          # Izin, Foreground Media Service & Home Widget receiver
 │           ├── java/com/bremusic/app/
-│           │   ├── MainActivity.kt          # WebView, download/blob bridge, IME & navigasi Back
+│           │   ├── MainActivity.kt          # WebView, EQ/BassBoost, Media bridge, IME & update check
 │           │   ├── BackgroundWebView.kt     # Menjaga audio aktif saat layar mati/background
-│           │   └── MusicPlaybackService.kt  # Foreground Service + notifikasi pemutaran
-│           └── res/                         # Layout, tema, & ikon launcher semua kepadatan
+│           │   ├── MusicPlaybackService.kt  # Foreground Service, MediaSession & TWS noisy auto-pause
+│           │   └── BreMusicWidgetProvider.kt# Home Screen Widget Android (4×1 resizable)
+│           └── res/                         # Layout, widget, ikon media, & launcher mipmap
 ├── .github/workflows/
 │   ├── ci.yml                               # Static check JS & validasi JSON
-│   └── build-apk.yml                        # Build & upload artifact BreMusic-APK otomatis
+│   └── build-apk.yml                        # Auto-build Signed Release APK / Debug APK
 ├── api/index.js                             # Entry serverless Vercel
 ├── server.js                                # Server Express API proxy
 ├── vercel.json                              # Konfigurasi routing & build Vercel
@@ -191,5 +203,5 @@ bre-music/
 ---
 
 <p align="center">
-  <a href="https://bre-music.vercel.app"><strong>Bre Music</strong></a> · Pemutar Musik Web & Android Gratis
+  <a href="https://bre-music.vercel.app"><strong>Bre Music</strong></a> · Pemutar Musik Web, PWA & Android Gratis
 </p>
