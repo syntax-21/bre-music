@@ -18,6 +18,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.URLUtil
@@ -135,7 +136,7 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(rootContainer) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
+            WindowInsetsCompat.CONSUMED
         }
     }
 
@@ -177,6 +178,9 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         webView.setBackgroundColor(Color.BLACK)
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
+        webView.requestFocus(View.FOCUS_DOWN)
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -468,6 +472,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class BreAndroidBridge {
+        @JavascriptInterface
+        fun showKeyboard() {
+            runOnUiThread {
+                webView.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+
         @JavascriptInterface
         fun saveBase64File(base64Data: String, fileName: String, mimeType: String) {
             try {

@@ -1451,12 +1451,46 @@ const NAV = [
   { id: 'charts', label: 'Charts', icon: 'i-chart', iconActive: 'i-chart', hash: '#/charts' },
   { id: 'library', label: 'Your Library', icon: 'i-library', iconActive: 'i-library', hash: '#/library' },
 ];
+function openSearchWithFocus() {
+  const view = $('#view');
+  const existing = $('#search-input');
+  if ((location.hash || '').startsWith('#/search') && existing) {
+    existing.focus();
+    try { existing.setSelectionRange(existing.value.length, existing.value.length); } catch {}
+    if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
+      try { window.BreAndroid.showKeyboard(); } catch {}
+    }
+    return;
+  }
+  // Render synchronously inside the user tap gesture so mobile browsers & WebView open the soft keyboard.
+  if (history.pushState) history.pushState(null, '', '#/search');
+  else location.hash = '#/search';
+  window.scrollTo(0, 0);
+  $('#main').scrollTop = 0;
+  applyTint('search');
+  setActiveNav('search');
+  viewSearch(view, '', null);
+  const inp = $('#search-input');
+  if (inp) {
+    inp.focus();
+    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {}
+    if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
+      try { window.BreAndroid.showKeyboard(); } catch {}
+    }
+  }
+}
 function renderNav() {
-  const html = NAV.map((n) => `<button class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" onclick="location.hash='${n.hash}'"><svg class="ic"><use href="#${n.icon}"/></svg><span>${n.label}</span></button>`).join('');
-  // desktop sidebar: only Home + Search (Spotify layout); library lives in its own box
-  $('#nav-desktop').innerHTML = NAV.filter((n) => ['home', 'search', 'charts'].includes(n.id))
-    .map((n) => `<button class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" onclick="location.hash='${n.hash}'"><svg class="ic"><use href="#${n.icon}"/></svg><span>${n.label}</span></button>`).join('');
+  const navBtn = (n) => `<button type="button" class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" data-hash="${n.hash}"><svg class="ic"><use href="#${n.icon}"/></svg><span>${n.label}</span></button>`;
+  const html = NAV.map(navBtn).join('');
+  // desktop sidebar: only Home + Search + Charts (Spotify layout); library lives in its own box
+  $('#nav-desktop').innerHTML = NAV.filter((n) => ['home', 'search', 'charts'].includes(n.id)).map(navBtn).join('');
   $('#nav-mobile').innerHTML = html;
+  $$('#nav-desktop .nav-item, #nav-mobile .nav-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.id === 'search') openSearchWithFocus();
+      else location.hash = btn.dataset.hash;
+    });
+  });
   renderSidebarLibrary();
 }
 function setActiveNav(id) {
@@ -1765,10 +1799,48 @@ function bindSearchChrome(view, q, filter) {
   const clearBtn = $('#search-clear');
   const syncClear = () => bar && bar.classList.toggle('has-q', !!(input && input.value.trim()));
   syncClear();
-  if (clearBtn) clearBtn.addEventListener('click', () => go('#/search'));
-  if (!q && input && window.innerWidth > 860) {
+  if (clearBtn) clearBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (input) {
+      input.value = '';
+      syncClear();
+      const sug = $('#suggest');
+      if (sug) sug.innerHTML = '';
+    }
+    if (q) openSearchWithFocus();
+    else if (input) {
+      input.focus();
+      if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
+        try { window.BreAndroid.showKeyboard(); } catch {}
+      }
+    }
+  });
+  if (bar && input) {
+    bar.addEventListener('click', (e) => {
+      if (e.target && e.target.closest('#search-clear')) return;
+      input.focus();
+      if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
+        try { window.BreAndroid.showKeyboard(); } catch {}
+      }
+    });
+  }
+  if (!q && input) {
     input.focus();
-    input.setSelectionRange((input.value || '').length, (input.value || '').length);
+    try { input.setSelectionRange((input.value || '').length, (input.value || '').length); } catch {}
+  }
+  const submitSearch = () => {
+    if (!input || !input.value.trim()) return;
+    const term = input.value.trim();
+    pushRecentSearch(term);
+    input.blur();
+    go(`#/search/${encodeURIComponent(term)}${filter && filter !== 'all' ? '?filter=' + filter : ''}`);
+  };
+  const form = $('#search-form');
+  if (form) {
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitSearch();
+    });
   }
   let sugT;
   if (input) {
@@ -1791,9 +1863,9 @@ function bindSearchChrome(view, q, filter) {
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { $('#suggest').innerHTML = ''; input.blur(); return; }
-      if (e.key === 'Enter' && input.value.trim()) {
-        pushRecentSearch(input.value.trim());
-        go(`#/search/${encodeURIComponent(input.value.trim())}${filter && filter !== 'all' ? '?filter=' + filter : ''}`);
+      if ((e.key === 'Enter' || e.keyCode === 13) && input.value.trim()) {
+        e.preventDefault();
+        submitSearch();
       }
     });
   }
@@ -1824,7 +1896,7 @@ async function viewSearch(view, q = '', filter = null) {
   const hist = !q ? Library.history.slice(0, 6) : [];
   view.innerHTML = `
     ${q ? '' : '<div class="page-title">Search</div>'}
-    <div class="search-bar${q ? ' has-q' : ''}">${icon('i-search', 'ic search-ic')}<input id="search-input" placeholder="What do you want to play?" value="${esc(q)}" autocomplete="off" spellcheck="false"><button type="button" class="search-clear" id="search-clear" title="Clear">${icon('i-x')}</button></div>
+    <form id="search-form" class="search-bar${q ? ' has-q' : ''}" action="javascript:void(0)">${icon('i-search', 'ic search-ic')}<input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="What do you want to play?" value="${esc(q)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="search-clear" id="search-clear" title="Clear">${icon('i-x')}</button></form>
     <div class="suggest" id="suggest"></div>
     ${q ? `<div class="search-chips">${filters.map((f) => `<button type="button" class="chip ${((filter || 'all') === f) ? 'active' : ''}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>` : recentSearchHTML()}
     <div id="search-results">${q
@@ -3472,7 +3544,7 @@ renderNav();
 renderSideQueue();
 updateThemeIcon();
 $('#theme-toggle').addEventListener('click', toggleTheme);
-$('#tb-search').addEventListener('click', () => go('#/search'));
+$('#tb-search').addEventListener('click', openSearchWithFocus);
 $('#np-sb').classList.toggle('on', Player.sbEnabled);
 updateQualityButton();
 syncNpMore();

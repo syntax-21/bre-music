@@ -644,9 +644,18 @@ html[data-theme="light"] .detail-head {
   display: flex; align-items: center; gap: 12px; background: var(--elevated);
   border-radius: 999px; padding: 12px 18px; margin-bottom: 12px;
   border: 2px solid transparent; transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  cursor: text;
 }
 .search-bar:focus-within { border-color: var(--text); background: var(--card-hover); box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 8%, transparent); }
-.search-bar input { flex: 1; background: none; border: none; outline: none; color: var(--text); font-size: 15px; font-weight: 500; }
+.search-bar input {
+  flex: 1; min-width: 0; width: 100%; background: none; border: none; outline: none;
+  color: var(--text); font-size: 16px; font-weight: 500;
+  -webkit-appearance: none; appearance: none;
+}
+.search-bar input::-webkit-search-decoration,
+.search-bar input::-webkit-search-cancel-button,
+.search-bar input::-webkit-search-results-button,
+.search-bar input::-webkit-search-results-decoration { display: none; }
 .search-bar input::placeholder { color: var(--muted); }
 .suggest { display: flex; flex-direction: column; margin-bottom: 14px; }
 .suggest button { text-align: left; padding: 10px 18px; border-radius: 6px; color: var(--muted); font-size: 14px; font-weight: 500; }
@@ -1390,7 +1399,7 @@ body.hq-audio #yt-player {
   :root { --player-h: 64px; }
   .np-handle { display: block; }
   #miniplayer {
-    left: 8px; right: 8px; bottom: calc(var(--navm-h) + 8px); height: 64px;
+    left: 8px; right: 8px; bottom: calc(var(--navm-h) + env(safe-area-inset-bottom) + 8px); height: 64px;
     /* floating card tinted by the current cover accent (Spotify mobile).
        A dark overlay keeps white text readable over any accent colour. */
     background:
@@ -1401,8 +1410,8 @@ body.hq-audio #yt-player {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     transition: background 0.5s ease;
   }
-  body.has-player #main { margin-bottom: 0; padding-bottom: calc(var(--navm-h) + 92px); }
-  body.float-mode.has-player #main { padding-bottom: calc(var(--navm-h) + 16px); }
+  body.has-player #main { margin-bottom: 0; padding-bottom: calc(var(--navm-h) + env(safe-area-inset-bottom) + 92px); }
+  body.float-mode.has-player #main { padding-bottom: calc(var(--navm-h) + env(safe-area-inset-bottom) + 16px); }
   .pb-left { flex: 1; }
   #mini-art { width: 44px; height: 44px; }
   .pb-center { flex-direction: row; max-width: none; width: auto; }
@@ -1412,7 +1421,7 @@ body.hq-audio #yt-player {
   .pb-buttons { gap: 8px; }
   #mini-shuffle, #mini-repeat { display: none; }
   .play-circle { width: 34px; height: 34px; }
-  #view { padding: 18px 16px 30px; }
+  #view { padding: 18px 16px calc(var(--navm-h) + env(safe-area-inset-bottom) + 24px); }
   .sr-top { flex-direction: row; gap: 14px; padding: 12px; }
   .sr-top img, .art-ph-sr { width: 92px; height: 92px; }
   .sr-title { font-size: 20px; }
@@ -1422,20 +1431,32 @@ body.hq-audio #yt-player {
   .mood-card { font-size: 15px; padding: 14px; }
   .quick-grid { grid-template-columns: 1fr 1fr; }
   #nav-mobile {
-    display: flex; position: fixed; left: 0; right: 0; bottom: 0; height: var(--navm-h);
-    background: linear-gradient(0deg, var(--bg) 40%, color-mix(in srgb, var(--bg) 85%, transparent));
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0;
+    height: calc(var(--navm-h) + env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, var(--bg) 55%, color-mix(in srgb, var(--bg) 90%, transparent));
+    border-top: 1px solid var(--border);
     z-index: 45; padding-bottom: env(safe-area-inset-bottom);
   }
   #nav-mobile .nav-item {
-    flex: 1; flex-direction: column; gap: 3px; font-size: 10px; padding: 8px 0;
+    flex: 1; flex-direction: column; gap: 4px; font-size: 10.5px; padding: 8px 0;
     justify-content: center; align-items: center; border-radius: 0; font-weight: 600;
+    min-height: var(--navm-h);
+  }
+  #nav-mobile .nav-item .ic {
+    width: 22px; height: 22px; flex-shrink: 0;
+  }
+  #nav-mobile .nav-item:hover {
+    background: transparent;
+  }
+  #nav-mobile .nav-item.active {
+    color: var(--text);
   }
   .carousel { grid-auto-columns: 156px; }
   .card { width: 156px; padding: 10px; }
   .card .art { width: 136px; height: 136px; }
   .detail-head { padding: 48px 16px 20px; margin: -18px -16px 8px; }
   .detail-head img { width: 150px; height: 150px; }
-  #toast { bottom: calc(var(--navm-h) + 92px); }
+  #toast { bottom: calc(var(--navm-h) + env(safe-area-inset-bottom) + 92px); }
   .lyric-line { font-size: 22px; }
 
   /* Track rows: ⋮ only — titles get the width */
