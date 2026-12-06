@@ -3134,13 +3134,12 @@ async function viewLibrary(view, tab) {
   } else {
     const pls = Library.playlists;
     const hasApkUpdate = !!(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function');
-    const apkVer = hasApkUpdate && typeof window.BreAndroid.getAppVersion === 'function' ? window.BreAndroid.getAppVersion() : '';
     body = `<div class="lib-actions">
         <button class="pill-btn primary" id="btn-newpl">${icon('i-plus')}<span>New playlist</span></button>
         <button class="pill-btn" id="btn-import">${icon('i-download')}<span>Import YT / Spotify</span></button>
         <button class="pill-btn" id="btn-backup">${icon('i-download')}<span>Backup</span></button>
         <button class="pill-btn" id="btn-restore">${icon('i-upload')}<span>Restore</span></button>
-        ${hasApkUpdate ? `<button class="pill-btn" id="btn-check-update">${icon('i-repeat')}<span>Cek Update${apkVer ? ` (v${esc(apkVer)})` : ''}</span></button>` : ''}
+        ${hasApkUpdate ? `<button class="pill-btn" id="btn-check-update">${icon('i-repeat')}<span>Cek Update</span></button>` : ''}
       </div>`;
     const cards = (Library.favorites.length ? likedCardHTML() : '') + pls.map((p) => `<div class="card" data-pl="${p.id}"><div class="art">${coverHTML(p.cover || (p.tracks[0] && p.tracks[0].thumbnail))}<div class="play-ov">${icon('i-play')}</div></div><div class="t">${esc(p.name)}</div><div class="s">${p.tracks.length} songs</div></div>`).join('');
     body += cards
@@ -3664,7 +3663,7 @@ function openNowPlayingMore() {
     ${row('float', 'i-pip', Player.floatOn ? 'Widget on' : 'Widget')}
     ${row('quality', 'i-expand', Player.hq ? 'Quality · Max' : 'Quality · YouTube Music')}
     ${row('sb', 'i-next', Player.sbEnabled ? 'SponsorBlock on' : 'SponsorBlock')}
-    ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', `Cek Update APK (v${window.BreAndroid.getAppVersion ? window.BreAndroid.getAppVersion() : ''})`) : ''}`;
+    ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', 'Cek Update') : ''}`;
   $$('[data-npact]', body).forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.npact;
     if (a === 'eq') { openEqualizerModal(); return; }
