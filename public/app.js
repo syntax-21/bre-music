@@ -11,7 +11,12 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const icon = (id, cls = 'ic') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
 
 const api = async (path) => {
-  const r = await fetch(path);
+  let url = path;
+  if (/^\/api\/(home|charts|moods|search)(\?|$)/.test(url) && !/[?&]hl=/.test(url)) {
+    const hl = typeof currentLang === 'function' ? currentLang() : 'id';
+    url += (url.includes('?') ? '&' : '?') + 'hl=' + encodeURIComponent(hl);
+  }
+  const r = await fetch(url);
   if (!r.ok) throw new Error(`${path} -> ${r.status}`);
   return r.json();
 };
@@ -47,8 +52,11 @@ function currentTheme() {
   return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
 function updateThemeIcon() {
+  const href = currentTheme() === 'light' ? '#i-moon' : '#i-sun';
   const use = $('#theme-ic use');
-  if (use) use.setAttribute('href', currentTheme() === 'light' ? '#i-moon' : '#i-sun');
+  if (use) use.setAttribute('href', href);
+  const hUse = $('#home-theme-ic use');
+  if (hUse) hUse.setAttribute('href', href);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', currentTheme() === 'light' ? '#ebebeb' : '#000000');
 }
@@ -94,6 +102,547 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('smw_' + k)) ?? d; } catch { return d; } },
   set(k, v) { localStorage.setItem('smw_' + k, JSON.stringify(v)); },
 };
+
+/* ================= multi-language (i18n) ================= */
+const LANGUAGES = [
+  { code: 'id', name: 'Bahasa Indonesia', en: 'Indonesian' },
+  { code: 'en', name: 'English', en: 'English' },
+  { code: 'ms', name: 'Bahasa Melayu', en: 'Malay' },
+  { code: 'jw', name: 'Basa Jawa', en: 'Javanese' },
+  { code: 'su', name: 'Basa Sunda', en: 'Sundanese' },
+  { code: 'ja', name: '日本語', en: 'Japanese' },
+  { code: 'ko', name: '한국어', en: 'Korean' },
+  { code: 'zh-CN', name: '中文 (简体)', en: 'Chinese (Simplified)' },
+  { code: 'zh-TW', name: '中文 (繁體)', en: 'Chinese (Traditional)' },
+  { code: 'es', name: 'Español', en: 'Spanish' },
+  { code: 'fr', name: 'Français', en: 'French' },
+  { code: 'de', name: 'Deutsch', en: 'German' },
+  { code: 'pt', name: 'Português', en: 'Portuguese' },
+  { code: 'it', name: 'Italiano', en: 'Italian' },
+  { code: 'nl', name: 'Nederlands', en: 'Dutch' },
+  { code: 'ru', name: 'Русский', en: 'Russian' },
+  { code: 'ar', name: 'العربية', en: 'Arabic' },
+  { code: 'hi', name: 'हिन्दी', en: 'Hindi' },
+  { code: 'th', name: 'ไทย', en: 'Thai' },
+  { code: 'vi', name: 'Tiếng Việt', en: 'Vietnamese' },
+  { code: 'tl', name: 'Tagalog / Filipino', en: 'Filipino' },
+  { code: 'tr', name: 'Türkçe', en: 'Turkish' },
+  { code: 'pl', name: 'Polski', en: 'Polish' },
+  { code: 'sv', name: 'Svenska', en: 'Swedish' },
+  { code: 'uk', name: 'Українська', en: 'Ukrainian' },
+  { code: 'bn', name: 'বাংলা', en: 'Bengali' },
+  { code: 'ur', name: 'اردو', en: 'Urdu' },
+  { code: 'fa', name: 'فارسی', en: 'Persian' },
+  { code: 'he', name: 'עברית', en: 'Hebrew' },
+  { code: 'el', name: 'Ελληνικά', en: 'Greek' },
+  { code: 'cs', name: 'Čeština', en: 'Czech' },
+  { code: 'ro', name: 'Română', en: 'Romanian' },
+  { code: 'hu', name: 'Magyar', en: 'Hungarian' },
+  { code: 'da', name: 'Dansk', en: 'Danish' },
+  { code: 'fi', name: 'Suomi', en: 'Finnish' },
+  { code: 'no', name: 'Norsk', en: 'Norwegian' },
+  { code: 'sk', name: 'Slovenčina', en: 'Slovak' },
+  { code: 'bg', name: 'Български', en: 'Bulgarian' },
+  { code: 'hr', name: 'Hrvatski', en: 'Croatian' },
+  { code: 'sr', name: 'Српски', en: 'Serbian' },
+  { code: 'ca', name: 'Català', en: 'Catalan' },
+  { code: 'ta', name: 'தமிழ்', en: 'Tamil' },
+  { code: 'te', name: 'తెలుగు', en: 'Telugu' },
+  { code: 'mr', name: 'मराठी', en: 'Marathi' },
+  { code: 'my', name: 'မြန်မာ', en: 'Burmese' },
+  { code: 'km', name: 'ខ្មែរ', en: 'Khmer' },
+  { code: 'lo', name: 'ລາວ', en: 'Lao' },
+  { code: 'sw', name: 'Kiswahili', en: 'Swahili' },
+];
+const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
+
+const I18N_BASE = {
+  nav_home: 'Home',
+  nav_search: 'Search',
+  nav_charts: 'Charts',
+  nav_library: 'Your Library',
+  queue: 'Queue',
+  your_library: 'Your Library',
+  footer: 'Bre Music · free web music player',
+  search_placeholder: 'What do you want to play?',
+  now_playing: 'Now Playing',
+  tab_song: 'Song',
+  tab_lyrics: 'Lyrics',
+  tab_queue: 'Queue',
+  tab_related: 'Related',
+  play_next: 'Play next',
+  add_queue: 'Add to queue',
+  favorite: 'Favorite',
+  playlist: 'Playlist',
+  more: 'More',
+  download: 'Download',
+  share: 'Share',
+  widget: 'Widget',
+  close: 'Close',
+  translate: 'Translate',
+  original_off: 'Original (Off)',
+  translating: 'Translating…',
+  translate_failed: 'Translation failed',
+  lyrics_translating_note: 'Translated to',
+  no_lyrics_yet: 'No lyrics yet',
+  looking_lyrics: 'Looking for lyrics…',
+  no_lyrics_found: 'No lyrics found for this track',
+  try_again: 'Try again',
+  lyrics_by: 'Lyrics provided by',
+  good_morning: 'Good morning',
+  good_afternoon: 'Good afternoon',
+  good_evening: 'Good evening',
+  recently_played: 'Recently played',
+  browse_all: 'Browse all',
+  searching: 'Searching…',
+  loading: 'Loading…',
+  choose_language: 'Choose Language',
+  choose_lyrics_lang: 'Translate Lyrics',
+  search_language: 'Search language…',
+  language_changed: 'Language changed',
+  reconnecting: 'Connection stalled, recovering playback…',
+  track_stalled_skip: 'Track stalled, skipping to next…',
+  connection_restored: 'Connection restored, resuming playback…',
+};
+
+const I18N_PRESETS = {
+  en: I18N_BASE,
+  id: {
+    nav_home: 'Beranda',
+    nav_search: 'Cari',
+    nav_charts: 'Tangga Lagu',
+    nav_library: 'Koleksi',
+    queue: 'Antrian',
+    your_library: 'Koleksi Kamu',
+    footer: 'Bre Music · pemutar musik web gratis',
+    search_placeholder: 'Mau putar lagu apa?',
+    now_playing: 'Sedang Diputar',
+    tab_song: 'Lagu',
+    tab_lyrics: 'Lirik',
+    tab_queue: 'Antrian',
+    tab_related: 'Terkait',
+    play_next: 'Putar berikutnya',
+    add_queue: 'Tambah ke antrian',
+    favorite: 'Favorit',
+    playlist: 'Playlist',
+    more: 'Lainnya',
+    download: 'Unduh',
+    share: 'Bagikan',
+    widget: 'Widget',
+    close: 'Tutup',
+    translate: 'Terjemahkan',
+    original_off: 'Asli (Matikan Terjemahan)',
+    translating: 'Menerjemahkan…',
+    translate_failed: 'Gagal menerjemahkan lirik',
+    lyrics_translating_note: 'Diterjemahkan ke',
+    no_lyrics_yet: 'Belum ada lirik',
+    looking_lyrics: 'Mencari lirik…',
+    no_lyrics_found: 'Lirik tidak ditemukan untuk lagu ini',
+    try_again: 'Coba lagi',
+    lyrics_by: 'Lirik oleh',
+    good_morning: 'Selamat pagi',
+    good_afternoon: 'Selamat siang',
+    good_evening: 'Selamat malam',
+    recently_played: 'Baru diputar',
+    browse_all: 'Jelajahi semua',
+    searching: 'Mencari…',
+    loading: 'Memuat…',
+    choose_language: 'Pilih Bahasa',
+    choose_lyrics_lang: 'Terjemahan Lirik',
+    search_language: 'Cari bahasa…',
+    language_changed: 'Bahasa diubah',
+    reconnecting: 'Lagu tersendat, memulihkan pemutaran…',
+    track_stalled_skip: 'Lagu macet, lanjut lagu berikutnya…',
+    connection_restored: 'Koneksi kembali, melanjutkan lagu…',
+  },
+  ms: {
+    nav_home: 'Utama',
+    nav_search: 'Cari',
+    nav_charts: 'Carta',
+    nav_library: 'Pustaka',
+    queue: 'Baris Gilir',
+    your_library: 'Pustaka Anda',
+    footer: 'Bre Music · pemain muzik web percuma',
+    search_placeholder: 'Apa yang anda mahu mainkan?',
+    now_playing: 'Sedang Dimainkan',
+    tab_song: 'Lagu',
+    tab_lyrics: 'Lirik',
+    tab_queue: 'Giliran',
+    tab_related: 'Berkaitan',
+    play_next: 'Main seterusnya',
+    add_queue: 'Tambah ke giliran',
+    favorite: 'Kegemaran',
+    playlist: 'Senarai main',
+    more: 'Lagi',
+    download: 'Muat turun',
+    share: 'Kongsi',
+    widget: 'Widget',
+    close: 'Tutup',
+    translate: 'Terjemah',
+    original_off: 'Asal (Matikan)',
+    translating: 'Menterjemah…',
+    translate_failed: 'Gagal menterjemah',
+    lyrics_translating_note: 'Diterjemah ke',
+    no_lyrics_yet: 'Tiada lirik lagi',
+    looking_lyrics: 'Mencari lirik…',
+    no_lyrics_found: 'Lirik tidak ditemui untuk lagu ini',
+    try_again: 'Cuba lagi',
+    lyrics_by: 'Lirik oleh',
+    good_morning: 'Selamat pagi',
+    good_afternoon: 'Selamat petang',
+    good_evening: 'Selamat malam',
+    recently_played: 'Baru dimainkan',
+    browse_all: 'Layari semua',
+    searching: 'Mencari…',
+    loading: 'Memuatkan…',
+    choose_language: 'Pilih Bahasa',
+    choose_lyrics_lang: 'Terjemahan Lirik',
+    search_language: 'Cari bahasa…',
+    language_changed: 'Bahasa ditukar',
+    reconnecting: 'Main balik tersekat, memulihkan…',
+    track_stalled_skip: 'Lagu tersekat, melangkau…',
+    connection_restored: 'Sambungan pulih, menyambung lagu…',
+  },
+  ja: {
+    nav_home: 'ホーム',
+    nav_search: '検索',
+    nav_charts: 'チャート',
+    nav_library: 'ライブラリ',
+    queue: 'キュー',
+    your_library: 'マイライブラリ',
+    footer: 'Bre Music · 無料ウェブ音楽プレーヤー',
+    search_placeholder: '何を聴きたいですか？',
+    now_playing: '再生中',
+    tab_song: '曲',
+    tab_lyrics: '歌詞',
+    tab_queue: 'キュー',
+    tab_related: '関連',
+    play_next: '次に再生',
+    add_queue: 'キューに追加',
+    favorite: 'お気に入り',
+    playlist: 'プレイリスト',
+    more: 'その他',
+    download: 'ダウンロード',
+    share: '共有',
+    widget: 'ウィジェット',
+    close: '閉じる',
+    translate: '翻訳',
+    original_off: '原文 (オフ)',
+    translating: '翻訳中…',
+    translate_failed: '翻訳に失敗しました',
+    lyrics_translating_note: '翻訳言語:',
+    no_lyrics_yet: '歌詞がありません',
+    looking_lyrics: '歌詞を検索中…',
+    no_lyrics_found: 'この曲の歌詞が見つかりません',
+    try_again: '再試行',
+    lyrics_by: '歌詞提供:',
+    good_morning: 'おはようございます',
+    good_afternoon: 'こんにちは',
+    good_evening: 'こんばんは',
+    recently_played: '最近再生した曲',
+    browse_all: 'すべて見る',
+    searching: '検索中…',
+    loading: '読み込み中…',
+    choose_language: '言語を選択',
+    choose_lyrics_lang: '歌詞を翻訳',
+    search_language: '言語を検索…',
+    language_changed: '言語を変更しました',
+    reconnecting: '再生が停止しました。復旧中…',
+    track_stalled_skip: '再生できないため次の曲へ…',
+    connection_restored: '接続が回復しました。再開中…',
+  },
+  ko: {
+    nav_home: '홈',
+    nav_search: '검색',
+    nav_charts: '차트',
+    nav_library: '보관함',
+    queue: '재생목록',
+    your_library: '내 보관함',
+    footer: 'Bre Music · 무료 웹 음악 플레이어',
+    search_placeholder: '어떤 노래를 듣고 싶나요?',
+    now_playing: '지금 재생 중',
+    tab_song: '노래',
+    tab_lyrics: '가사',
+    tab_queue: '대기열',
+    tab_related: '관련 항목',
+    play_next: '다음에 재생',
+    add_queue: '대기열에 추가',
+    favorite: '좋아요',
+    playlist: '플레이리스트',
+    more: '더보기',
+    download: '다운로드',
+    share: '공유',
+    widget: '위젯',
+    close: '닫기',
+    translate: '번역',
+    original_off: '원문 (끄기)',
+    translating: '번역 중…',
+    translate_failed: '번역 실패',
+    lyrics_translating_note: '번역:',
+    no_lyrics_yet: '가사가 없습니다',
+    looking_lyrics: '가사 찾는 중…',
+    no_lyrics_found: '이 곡의 가사를 찾을 수 없습니다',
+    try_again: '다시 시도',
+    lyrics_by: '가사 제공:',
+    good_morning: '좋은 아침이에요',
+    good_afternoon: '좋은 오후예요',
+    good_evening: '좋은 저녁이에요',
+    recently_played: '최근 재생한 곡',
+    browse_all: '모두 둘러보기',
+    searching: '검색 중…',
+    loading: '불러오는 중…',
+    choose_language: '언어 선택',
+    choose_lyrics_lang: '가사 번역',
+    search_language: '언어 검색…',
+    language_changed: '언어가 변경되었습니다',
+    reconnecting: '재생이 멈췄습니다. 복구 중…',
+    track_stalled_skip: '재생 오류로 다음 곡으로 이동…',
+    connection_restored: '연결 복구됨, 재생 재개 중…',
+  },
+  'zh-CN': {
+    nav_home: '主页',
+    nav_search: '搜索',
+    nav_charts: '排行榜',
+    nav_library: '音乐库',
+    queue: '播放队列',
+    your_library: '我的音乐库',
+    footer: 'Bre Music · 免费网页音乐播放器',
+    search_placeholder: '想听什么歌？',
+    now_playing: '正在播放',
+    tab_song: '歌曲',
+    tab_lyrics: '歌词',
+    tab_queue: '队列',
+    tab_related: '相关',
+    play_next: '下一首播放',
+    add_queue: '加入队列',
+    favorite: '收藏',
+    playlist: '歌单',
+    more: '更多',
+    download: '下载',
+    share: '分享',
+    widget: '小组件',
+    close: '关闭',
+    translate: '翻译',
+    original_off: '原文 (关闭)',
+    translating: '正在翻译…',
+    translate_failed: '翻译失败',
+    lyrics_translating_note: '已翻译为',
+    no_lyrics_yet: '暂无歌词',
+    looking_lyrics: '正在查找歌词…',
+    no_lyrics_found: '未找到这首歌的歌词',
+    try_again: '重试',
+    lyrics_by: '歌词来源:',
+    good_morning: '早上好',
+    good_afternoon: '下午好',
+    good_evening: '晚上好',
+    recently_played: '最近播放',
+    browse_all: '浏览全部',
+    searching: '搜索中…',
+    loading: '加载中…',
+    choose_language: '选择语言',
+    choose_lyrics_lang: '翻译歌词',
+    search_language: '搜索语言…',
+    language_changed: '语言已切换',
+    reconnecting: '播放卡顿，正在恢复…',
+    track_stalled_skip: '播放卡住，切换下一首…',
+    connection_restored: '网络已恢复，继续播放…',
+  },
+  es: {
+    nav_home: 'Inicio',
+    nav_search: 'Buscar',
+    nav_charts: 'Éxitos',
+    nav_library: 'Biblioteca',
+    queue: 'Cola',
+    your_library: 'Tu biblioteca',
+    footer: 'Bre Music · reproductor web gratuito',
+    search_placeholder: '¿Qué quieres escuchar?',
+    now_playing: 'Reproduciendo',
+    tab_song: 'Canción',
+    tab_lyrics: 'Letras',
+    tab_queue: 'Cola',
+    tab_related: 'Relacionado',
+    play_next: 'Siguiente',
+    add_queue: 'Añadir a la cola',
+    favorite: 'Favorito',
+    playlist: 'Playlist',
+    more: 'Más',
+    download: 'Descargar',
+    share: 'Compartir',
+    widget: 'Widget',
+    close: 'Cerrar',
+    translate: 'Traducir',
+    original_off: 'Original (Desactivado)',
+    translating: 'Traduciendo…',
+    translate_failed: 'Error al traducir',
+    lyrics_translating_note: 'Traducido a',
+    no_lyrics_yet: 'Sin letras todavía',
+    looking_lyrics: 'Buscando letras…',
+    no_lyrics_found: 'No se encontraron letras',
+    try_again: 'Reintentar',
+    lyrics_by: 'Letras por',
+    good_morning: 'Buenos días',
+    good_afternoon: 'Buenas tardes',
+    good_evening: 'Buenas noches',
+    recently_played: 'Escuchado recientemente',
+    browse_all: 'Explorar todo',
+    searching: 'Buscando…',
+    loading: 'Cargando…',
+    choose_language: 'Elegir idioma',
+    choose_lyrics_lang: 'Traducir letras',
+    search_language: 'Buscar idioma…',
+    language_changed: 'Idioma cambiado',
+    reconnecting: 'Reproducción detenida, recuperando…',
+    track_stalled_skip: 'Pista atascada, saltando…',
+    connection_restored: 'Conexión restaurada, reanudando…',
+  },
+  ar: {
+    nav_home: 'الرئيسية',
+    nav_search: 'بحث',
+    nav_charts: 'القوائم',
+    nav_library: 'مكتبتك',
+    queue: 'قائمة الانتظار',
+    your_library: 'مكتبتك',
+    footer: 'Bre Music · مشغل موسيقى ويب مجاني',
+    search_placeholder: 'ماذا تريد أن تسمع؟',
+    now_playing: 'قيد التشغيل',
+    tab_song: 'الأغنية',
+    tab_lyrics: 'الكلمات',
+    tab_queue: 'الانتظار',
+    tab_related: 'ذات صلة',
+    play_next: 'تشغيل التالي',
+    add_queue: 'إضافة للقائمة',
+    favorite: 'مفضلة',
+    playlist: 'قائمة تشغيل',
+    more: 'المزيد',
+    download: 'تنزيل',
+    share: 'مشاركة',
+    widget: 'أداة',
+    close: 'إغلاق',
+    translate: 'ترجمة',
+    original_off: 'الأصلي (إيقاف)',
+    translating: 'جارٍ الترجمة…',
+    translate_failed: 'فشلت الترجمة',
+    lyrics_translating_note: 'مترجم إلى',
+    no_lyrics_yet: 'لا توجد كلمات بعد',
+    looking_lyrics: 'جارٍ البحث عن الكلمات…',
+    no_lyrics_found: 'لم يتم العثور على كلمات لهذه الأغنية',
+    try_again: 'حاول مجدداً',
+    lyrics_by: 'الكلمات بواسطة',
+    good_morning: 'صباح الخير',
+    good_afternoon: 'مساء الخير',
+    good_evening: 'مساء الخير',
+    recently_played: 'تم تشغيلها مؤخراً',
+    browse_all: 'تصفح الكل',
+    searching: 'جارٍ البحث…',
+    loading: 'جارٍ التحميل…',
+    choose_language: 'اختر اللغة',
+    choose_lyrics_lang: 'ترجمة الكلمات',
+    search_language: 'ابحث عن لغة…',
+    language_changed: 'تم تغيير اللغة',
+    reconnecting: 'توقف التشغيل، جارٍ الاستعادة…',
+    track_stalled_skip: 'توقف المسار، جارٍ التخطي…',
+    connection_restored: 'تمت استعادة الاتصال…',
+  },
+};
+
+let _appLang = store.get('lang', '') || (String(navigator.language || 'id').toLowerCase().startsWith('id') ? 'id' : 'en');
+let _activeDict = I18N_PRESETS[_appLang] || store.get('i18n_' + _appLang, null) || I18N_BASE;
+
+function currentLang() { return _appLang || 'id'; }
+function langInfo(code) { return LANGUAGES.find((l) => l.code === code) || { code, name: code.toUpperCase(), en: code }; }
+function t(key) { return (_activeDict && _activeDict[key]) || I18N_BASE[key] || key; }
+
+function applyStaticI18n() {
+  const code = currentLang();
+  document.documentElement.lang = code;
+  document.documentElement.dir = RTL_LANGS.has(code) ? 'rtl' : 'ltr';
+  $$('[data-i18n]').forEach((el) => {
+    const k = el.getAttribute('data-i18n');
+    if (k) el.textContent = t(k);
+  });
+  const shortCode = code.split('-')[0].toUpperCase();
+  const lc = $('#lang-code');
+  if (lc) lc.textContent = shortCode;
+  const hlc = $('#home-lang-code');
+  if (hlc) hlc.textContent = shortCode;
+  updateLyricsTransButton();
+}
+
+async function setAppLanguage(code, { silent = false } = {}) {
+  const info = langInfo(code);
+  _appLang = info.code;
+  store.set('lang', _appLang);
+  if (I18N_PRESETS[_appLang]) {
+    _activeDict = I18N_PRESETS[_appLang];
+  } else {
+    const cached = store.get('i18n_' + _appLang, null);
+    if (cached && typeof cached === 'object') {
+      _activeDict = cached;
+    } else {
+      _activeDict = I18N_BASE;
+      applyStaticI18n();
+      if (!silent) toast(`${t('translating')} (${info.name})`);
+      try {
+        const keys = Object.keys(I18N_BASE);
+        const vals = keys.map((k) => I18N_BASE[k]);
+        const r = await fetch('/api/translate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ target: _appLang, lines: vals }),
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (Array.isArray(d.translations) && d.translations.length === keys.length) {
+            const built = {};
+            keys.forEach((k, i) => { built[k] = d.translations[i] || I18N_BASE[k]; });
+            _activeDict = built;
+            store.set('i18n_' + _appLang, built);
+          }
+        }
+      } catch {}
+    }
+  }
+  applyStaticI18n();
+  renderNav();
+  if (typeof renderLyrics === 'function' && Player && Player.current) renderLyrics();
+  if (typeof route === 'function') route();
+  if (!silent) toast(`${t('language_changed')}: ${info.name}`);
+}
+
+function openLanguageModal(mode = 'app') {
+  const isLyrics = mode === 'lyrics';
+  const selected = isLyrics ? (Player.lyricsLang || '') : currentLang();
+  $('#modal-title').textContent = isLyrics ? t('choose_lyrics_lang') : t('choose_language');
+  const body = $('#modal-body');
+  body.innerHTML = `
+    <input type="search" id="lang-search" class="lang-search-inp" placeholder="${esc(t('search_language'))}" autocomplete="off" />
+    <div id="lang-list" class="lang-list"></div>
+  `;
+  const listEl = $('#lang-list', body);
+  const searchEl = $('#lang-search', body);
+
+  const renderList = (filter = '') => {
+    const q = filter.trim().toLowerCase();
+    const items = [];
+    if (isLyrics && (!q || 'original off asli matikan'.includes(q))) {
+      items.push(`<button type="button" class="lang-row${!selected ? ' active' : ''}" data-lang=""><span>${esc(t('original_off'))}</span><small>OFF</small></button>`);
+    }
+    for (const l of LANGUAGES) {
+      if (q && !l.name.toLowerCase().includes(q) && !l.en.toLowerCase().includes(q) && !l.code.toLowerCase().includes(q)) continue;
+      items.push(`<button type="button" class="lang-row${selected === l.code ? ' active' : ''}" data-lang="${esc(l.code)}"><span>${esc(l.name)}</span><small>${esc(l.en)}</small></button>`);
+    }
+    listEl.innerHTML = items.join('') || `<div class="lyrics-empty" style="padding:20px 0">No match</div>`;
+    $$('.lang-row', listEl).forEach((btn) => btn.addEventListener('click', () => {
+      const code = btn.dataset.lang || '';
+      $('#modal').classList.add('hidden');
+      if (isLyrics) setLyricsTranslationLang(code);
+      else setAppLanguage(code);
+    }));
+  };
+  renderList('');
+  searchEl.addEventListener('input', () => renderList(searchEl.value));
+  $('#modal').classList.remove('hidden');
+}
 const Library = {
   get favorites() { return store.get('fav', []); },
   isFav(id) { return this.favorites.some((s) => s.videoId === id); },
@@ -184,7 +733,8 @@ const Player = {
   index: -1,
   shuffle: false,
   repeat: 0, // 0 none, 1 all, 2 one
-  lyrics: { synced: null, plain: null, source: null, lines: [] },
+  lyrics: { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' },
+  lyricsLang: store.get('lyrics_tl', ''),
   lyricsBrowseId: null,
   relatedBrowseId: null,
   sleepTimer: null,
@@ -192,21 +742,27 @@ const Player = {
   sbSegments: [],
   sbEnabled: store.get('sb_on', true),
   autoplay: store.get('autoplay', true), // when on, a radio queue is built after the current song
-  hq: store.get('yt_hq', false), // false = YouTube Music audio, true = YouTube max quality
-  quality: 'hd720',
+  hq: store.get('yt_hq', false), // false = adaptive YouTube Music audio, true = YouTube max quality
+  quality: 'default',
   muted: store.get('muted', false),
   preMuteVol: store.get('vol', 100), // volume to restore after unmute
   cued: false,
   context: '', // human label of where the queue came from (e.g. "Liked Songs")
   wantPlay: false, // true while the user intends playback; false after an explicit pause
-  pipResumeTries: 0, // capped retries to resume a background-blocked play from the PiP control
+  pipResumeTries: 0, // capped retries to resume a background-blocked play
+  _lastCur: 0,
+  _stuckSince: 0,
+  _stallStep: 0,
+  _lastPauseRetry: 0,
+  _pauseRetries: 0,
+  _errRetries: 0,
   pending: null, // song shown in Now Playing while previous track keeps playing
   loadId: 0,
   get current() { return this.queue[this.index] || null; },
 };
 
 /* Playback uses the official YouTube IFrame.
-   Default: YouTube Music audio version (official audio / ATV) at hd720.
+   Default: adaptive YouTube Music audio (no forced hd720 lock, prevents mobile stalls).
    Quality ON: YouTube max (1080p–4K) for the highest audio bitrate. */
 const QUALITY_RANK = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
 const qualityRank = (q) => { const i = QUALITY_RANK.indexOf(q); return i < 0 ? 99 : i; };
@@ -215,7 +771,7 @@ function bestQuality() {
   const levels = Player.yt.getAvailableQualityLevels() || [];
   return QUALITY_RANK.find((q) => levels.includes(q)) || levels[0] || 'highres';
 }
-function suggestedQuality() { return Player.hq ? 'highres' : 'hd720'; }
+function suggestedQuality() { return Player.hq ? 'highres' : 'default'; }
 function applyPlaybackQuality() {
   if (!Player.yt || !Player.ready) return;
   if (Player.hq) {
@@ -223,12 +779,11 @@ function applyPlaybackQuality() {
     Player.quality = best;
     try { Player.yt.setSize(1920, 1080); } catch {}
     try { Player.yt.setPlaybackQuality(best); } catch {}
-    try { Player.yt.setPlaybackQualityRange(best, best); } catch {}
   } else {
-    Player.quality = 'hd720';
-    try { Player.yt.setSize(720, 720); } catch {}
-    try { Player.yt.setPlaybackQuality('hd720'); } catch {}
-    try { Player.yt.setPlaybackQualityRange('hd720', 'hd720'); } catch {}
+    // Adaptive bitrate: let YouTube smoothly step down on mobile 4G/flaky networks instead of stalling.
+    Player.quality = 'default';
+    try { Player.yt.setSize(320, 180); } catch {}
+    try { Player.yt.setPlaybackQuality('default'); } catch {}
   }
 }
 function updateQualityButton() {
@@ -265,7 +820,7 @@ function toggleQuality() {
 
 window.onYouTubeIframeAPIReady = () => {
   Player.yt = new YT.Player('yt-player', {
-    height: '720', width: '720',
+    height: '320', width: '180',
     host: 'https://www.youtube.com',
     playerVars: {
       playsinline: 1,
@@ -276,7 +831,6 @@ window.onYouTubeIframeAPIReady = () => {
       rel: 0,
       iv_load_policy: 3,
       fs: 0,
-      vq: 'hd720',
     },
     events: {
       onReady: () => {
@@ -294,16 +848,19 @@ window.onYouTubeIframeAPIReady = () => {
             const vid = Player.yt.getVideoData && Player.yt.getVideoData().video_id;
             if (vid && Player.current && vid !== Player.current.videoId) return;
           } catch {}
+          Player._stuckSince = 0;
+          Player._stallStep = 0;
           nextTrack(true);
         }
         if (e.data === YT.PlayerState.PLAYING) {
           setTimeout(maybeRetryLyrics, 600);
-          applyPlaybackQuality();
-          setTimeout(applyPlaybackQuality, 500);
-          setTimeout(applyPlaybackQuality, 2000);
+          if (Player.hq) applyPlaybackQuality();
+          Player.pipResumeTries = 0;
+          Player._pauseRetries = 0;
+          Player._errRetries = 0;
+          Player._stuckSince = 0;
+          Player._stallStep = 0;
         }
-        if (e.data === YT.PlayerState.BUFFERING) applyPlaybackQuality();
-        if (e.data === YT.PlayerState.PLAYING) Player.pipResumeTries = 0;
         document.body.classList.toggle('paused', e.data !== YT.PlayerState.PLAYING);
         renderPlayButtons();
         syncPipVideo(); // keep the system PiP play/pause icon in step with the music
@@ -313,7 +870,22 @@ window.onYouTubeIframeAPIReady = () => {
         const best = bestQuality();
         if (e.data && qualityRank(e.data) > qualityRank(best)) applyPlaybackQuality();
       },
-      onError: () => { toast('Track unavailable, skipping…'); setTimeout(() => nextTrack(true), 800); },
+      onError: (e) => {
+        const code = e && e.data;
+        // Transient HTML5 / decoder glitch (2 or 5): retry once from current timestamp before skipping.
+        if ((code === 2 || code === 5) && Player.current && Player._errRetries < 1) {
+          Player._errRetries++;
+          const cur = (Player.yt && Player.yt.getCurrentTime && Player.yt.getCurrentTime()) || 0;
+          try {
+            Player.yt.loadVideoById({ videoId: Player.current.videoId, startSeconds: Math.max(0, cur), suggestedQuality: suggestedQuality() });
+            Player.yt.playVideo();
+            return;
+          } catch {}
+        }
+        Player._errRetries = 0;
+        toast('Track unavailable, skipping…');
+        setTimeout(() => nextTrack(true), 800);
+      },
     },
   });
 };
@@ -469,16 +1041,19 @@ function startCurrent() {
     if (!Player.ready) return setTimeout(tryPlay, 300);
     Player.wantPlay = true;
     Player.pipResumeTries = 0;
+    Player._lastCur = 0;
+    Player._stuckSince = Date.now();
+    Player._stallStep = 0;
+    Player._pauseRetries = 0;
+    Player._errRetries = 0;
     Player.yt.loadVideoById({ videoId: s.videoId, suggestedQuality: suggestedQuality() });
     Player.yt.setPlaybackRate(Player.speed);
     Player.yt.playVideo();
-    applyPlaybackQuality();
-    setTimeout(applyPlaybackQuality, 400);
-    setTimeout(applyPlaybackQuality, 1600);
+    if (Player.hq) applyPlaybackQuality();
   };
   tryPlay();
   Library.pushHistory(s);
-  Player.lyrics = { synced: null, plain: null, source: null, lines: [] };
+  Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' };
   Player._lyricsRetried = false;
   Player._lyricsDur = 0;
   lastLyricIdx = -1;
@@ -589,6 +1164,9 @@ function userPlay() {
   if (!Player.yt || !Player.ready) return;
   Player.wantPlay = true;
   Player.pipResumeTries = 0;
+  Player._stuckSince = Date.now();
+  Player._stallStep = 0;
+  Player._pauseRetries = 0;
   try { Player.yt.playVideo(); } catch {}
 }
 function userPause() {
@@ -628,17 +1206,65 @@ function toggleNowPlayingPlay() {
   togglePlay();
 }
 
-/* progress loop */
+/* progress loop + playback stall watchdog */
 let _lastTick = null;
 setInterval(() => {
   if (!Player.yt || !Player.ready || !Player.current || !Player.yt.getDuration) return;
   const cur = Player.yt.getCurrentTime() || 0;
-  // local scrobble: accumulate listen time while playing
-  const playing = Player.yt.getPlayerState && Player.yt.getPlayerState() === YT.PlayerState.PLAYING;
+  const state = Player.yt.getPlayerState ? Player.yt.getPlayerState() : -1;
+  const playing = state === YT.PlayerState.PLAYING;
   const now = Date.now();
   if (playing && _lastTick) Library.addListenTime(Player.current.videoId, Math.min(2, (now - _lastTick) / 1000));
   _lastTick = now;
   const dur = Player.yt.getDuration() || 0;
+
+  // Watchdog: recover from sudden buffering stalls or unexpected mobile pauses while user wants playback.
+  if (Player.wantPlay && !Player.cued) {
+    if (Math.abs(cur - (Player._lastCur || 0)) > 0.15) {
+      Player._lastCur = cur;
+      Player._stuckSince = 0;
+      Player._stallStep = 0;
+      Player._pauseRetries = 0;
+    } else if (state === YT.PlayerState.PAUSED) {
+      // Unexpected pause (WebView / network / audio blip) — retry play smoothly up to 5 times.
+      if (Player._pauseRetries < 5 && now - (Player._lastPauseRetry || 0) >= 1600) {
+        Player._pauseRetries++;
+        Player._lastPauseRetry = now;
+        try { Player.yt.playVideo(); } catch {}
+      }
+    } else if (state === YT.PlayerState.BUFFERING || state === YT.PlayerState.UNSTARTED || playing) {
+      if (!Player._stuckSince) Player._stuckSince = now;
+      const stuckMs = now - Player._stuckSince;
+      if (stuckMs >= 7000 && Player._stallStep === 0) {
+        Player._stallStep = 1;
+        try {
+          Player.yt.seekTo(Math.max(0, cur), true);
+          Player.yt.playVideo();
+        } catch {}
+      } else if (stuckMs >= 14500 && Player._stallStep === 1) {
+        Player._stallStep = 2;
+        toast(t('reconnecting'));
+        try {
+          Player.yt.loadVideoById({
+            videoId: Player.current.videoId,
+            startSeconds: Math.max(0, cur),
+            suggestedQuality: suggestedQuality(),
+          });
+          Player.yt.setPlaybackRate(Player.speed);
+          Player.yt.playVideo();
+        } catch {}
+      } else if (stuckMs >= 25000 && Player._stallStep === 2) {
+        Player._stallStep = 3;
+        if (navigator.onLine) {
+          toast(t('track_stalled_skip'));
+          nextTrack(true);
+        }
+      }
+    }
+  } else {
+    Player._stuckSince = 0;
+    Player._stallStep = 0;
+  }
   // SponsorBlock auto-skip
   if (playing && Player.sbEnabled && Player.sbSegments.length) {
     const seg = Player.sbSegments.find((g) => cur >= g.start && cur < g.end - 0.3);
@@ -731,8 +1357,90 @@ function toggleAutoplay() {
   toast(Player.autoplay ? 'Autoplay on' : 'Autoplay off');
 }
 
-/* ================= lyrics ================= */
+/* ================= lyrics + translation ================= */
 let lyricsReqId = 0; // guard against out-of-order responses on fast skips
+let lyricsTransReqId = 0;
+let _lyricsTranslating = false;
+
+function updateLyricsTransButton() {
+  const btn = $('#lyrics-trans-btn');
+  const lbl = $('#lyrics-trans-label');
+  if (!btn || !lbl) return;
+  const tl = Player.lyricsLang || '';
+  btn.classList.toggle('on', !!tl);
+  if (_lyricsTranslating) {
+    lbl.textContent = t('translating');
+  } else if (tl) {
+    lbl.textContent = langInfo(tl).name;
+  } else {
+    lbl.textContent = t('translate');
+  }
+}
+
+function setLyricsTranslationLang(code) {
+  Player.lyricsLang = code || '';
+  store.set('lyrics_tl', Player.lyricsLang);
+  Player.lyrics.translatedLines = null;
+  Player.lyrics.translatedPlain = null;
+  Player.lyrics.translatedLang = '';
+  updateLyricsTransButton();
+  if (!Player.lyricsLang) {
+    renderLyrics();
+    return;
+  }
+  translateActiveLyrics();
+}
+
+async function translateActiveLyrics() {
+  const target = Player.lyricsLang;
+  const L = Player.lyrics;
+  if (!target || (!L.lines.length && !L.plain)) {
+    updateLyricsTransButton();
+    return;
+  }
+  if (L.translatedLang === target && (L.translatedLines || L.translatedPlain)) {
+    updateLyricsTransButton();
+    renderLyrics();
+    return;
+  }
+  const myReq = ++lyricsTransReqId;
+  const songId = Player.current && Player.current.videoId;
+  _lyricsTranslating = true;
+  updateLyricsTransButton();
+  try {
+    const srcLines = L.lines.length
+      ? L.lines.map((l) => l.text || '')
+      : String(L.plain || '').split('\n');
+    const r = await fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ target, lines: srcLines }),
+    });
+    if (!r.ok) throw new Error('translate failed');
+    const d = await r.json();
+    if (myReq !== lyricsTransReqId) return;
+    if (songId && Player.current && Player.current.videoId !== songId) return;
+    const tr = Array.isArray(d.translations) ? d.translations : [];
+    if (L.lines.length) {
+      L.translatedLines = tr;
+      L.translatedPlain = null;
+    } else {
+      L.translatedPlain = tr;
+      L.translatedLines = null;
+    }
+    L.translatedLang = target;
+  } catch {
+    if (myReq !== lyricsTransReqId) return;
+    toast(t('translate_failed'));
+  } finally {
+    if (myReq === lyricsTransReqId) {
+      _lyricsTranslating = false;
+      updateLyricsTransButton();
+      renderLyrics();
+    }
+  }
+}
+
 async function loadLyrics(song, { silent = false } = {}) {
   if (!song) return;
   const myReq = ++lyricsReqId;
@@ -746,19 +1454,24 @@ async function loadLyrics(song, { silent = false } = {}) {
     .find((x) => x && !looksLikePlays(x)) || '';
   const title = displayTitle(song.title) || song.title;
   if (!silent && !Player.lyrics.synced && !Player.lyrics.plain) {
-    $('#lyrics-container').innerHTML = '<div class="lyrics-empty">Looking for lyrics…</div>';
+    $('#lyrics-container').innerHTML = `<div class="lyrics-empty">${esc(t('looking_lyrics'))}</div>`;
   }
   try {
     const d = await api(`/api/lyrics?title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}&duration=${durationSec}&browseId=${encodeURIComponent(Player.lyricsBrowseId || '')}`);
     if (myReq !== lyricsReqId) return; // a newer request superseded us
     // never downgrade: keep existing synced lyrics if the retry found less
     if (Player.lyrics.synced && !d.synced) return;
-    Player.lyrics = { ...d, lines: d.synced ? parseLRC(d.synced) : [] };
+    Player.lyrics = { ...d, lines: d.synced ? parseLRC(d.synced) : [], translatedLines: null, translatedPlain: null, translatedLang: '' };
   } catch {
     if (myReq !== lyricsReqId) return;
-    if (!Player.lyrics.synced && !Player.lyrics.plain) Player.lyrics = { synced: null, plain: null, source: null, lines: [] };
+    if (!Player.lyrics.synced && !Player.lyrics.plain) {
+      Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' };
+    }
   }
   renderLyrics();
+  if (Player.lyricsLang && (Player.lyrics.lines.length || Player.lyrics.plain)) {
+    translateActiveLyrics();
+  }
 }
 /* retry once the real duration is known (player loaded after first attempt),
    or when the first attempt found nothing */
@@ -788,21 +1501,38 @@ function renderLyrics() {
   const c = $('#lyrics-container');
   const src = $('#lyrics-source');
   const L = Player.lyrics;
+  const hasTr = !!(Player.lyricsLang && L.translatedLang === Player.lyricsLang);
   if (L.lines.length) {
-    c.innerHTML = L.lines.map((l, i) => `<div class="lyric-line" data-i="${i}" data-t="${l.t}">${esc(l.text) || '♪'}</div>`).join('');
+    c.innerHTML = L.lines.map((l, i) => {
+      const tr = hasTr && L.translatedLines && L.translatedLines[i] ? String(L.translatedLines[i]).trim() : '';
+      const showTr = tr && tr.toLowerCase() !== String(l.text || '').trim().toLowerCase();
+      return `<div class="lyric-line" data-i="${i}" data-t="${l.t}"><span class="lyric-orig">${esc(l.text) || '♪'}</span>${showTr ? `<span class="lyric-tr">${esc(tr)}</span>` : ''}</div>`;
+    }).join('');
     $$('.lyric-line', c).forEach((el) => el.addEventListener('click', () => { Player.yt.seekTo(parseFloat(el.dataset.t)); Player.yt.playVideo(); }));
   } else if (L.plain) {
-    c.innerHTML = `<div class="lyric-plain">${esc(L.plain)}</div>`;
+    if (hasTr && Array.isArray(L.translatedPlain)) {
+      const origLines = String(L.plain).split('\n');
+      c.innerHTML = `<div class="lyric-plain">${origLines.map((orig, i) => {
+        const clean = orig.trim();
+        if (!clean) return '<div class="lyric-plain-gap"></div>';
+        const tr = String(L.translatedPlain[i] || '').trim();
+        const showTr = tr && tr.toLowerCase() !== clean.toLowerCase();
+        return `<div class="lyric-plain-row"><span class="lyric-plain-orig">${esc(clean)}</span>${showTr ? `<span class="lyric-plain-tr">${esc(tr)}</span>` : ''}</div>`;
+      }).join('')}</div>`;
+    } else {
+      c.innerHTML = `<div class="lyric-plain">${esc(L.plain)}</div>`;
+    }
   } else {
-    c.innerHTML = `<div class="lyrics-empty">No lyrics found for this track<br><br>
-      <button class="pill-btn" id="lyrics-retry">${icon('i-repeat')}<span>Try again</span></button></div>`;
+    c.innerHTML = `<div class="lyrics-empty">${esc(t('no_lyrics_found'))}<br><br>
+      <button class="pill-btn" id="lyrics-retry">${icon('i-repeat')}<span>${esc(t('try_again'))}</span></button></div>`;
     const rb = $('#lyrics-retry', c);
     if (rb) rb.addEventListener('click', () => {
       Player._lyricsRetried = false;
       loadLyrics(Player.current);
     });
   }
-  src.textContent = L.source ? `Lyrics provided by ${L.source}` : '';
+  const trNote = hasTr ? ` · ${t('lyrics_translating_note')} ${langInfo(Player.lyricsLang).name}` : '';
+  src.textContent = L.source ? `${t('lyrics_by')} ${L.source}${trNote}` : (hasTr ? `${t('lyrics_translating_note')} ${langInfo(Player.lyricsLang).name}` : '');
   lastLyricIdx = -1;
   if (L.lines.length) {
     $('#np-lyric-preview').textContent = '';
@@ -832,8 +1562,10 @@ function updateLyricHighlight(cur) {
   const active = c.querySelector('.lyric-line.active');
   if (active && $('#np-lyrics').classList.contains('active')) active.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const line = idx >= 0 ? L.lines[idx].text : '';
-  $('#np-lyric-preview').textContent = line;
-  syncFloatLyric(line);
+  const tr = idx >= 0 && Player.lyricsLang && L.translatedLang === Player.lyricsLang && L.translatedLines ? (L.translatedLines[idx] || '') : '';
+  const preview = tr && tr.toLowerCase() !== line.toLowerCase() ? `${line} — ${tr}` : line;
+  $('#np-lyric-preview').textContent = preview;
+  syncFloatLyric(preview);
 }
 
 /* ================= now playing UI ================= */
@@ -1452,6 +2184,9 @@ const NAV = [
   { id: 'library', label: 'Your Library', icon: 'i-library', iconActive: 'i-library', hash: '#/library' },
 ];
 function openSearchWithFocus() {
+  if (window.innerWidth <= 860 && !$('#nowplaying').classList.contains('hidden')) {
+    closeNowPlaying();
+  }
   const view = $('#view');
   const existing = $('#search-input');
   if ((location.hash || '').startsWith('#/search') && existing) {
@@ -1480,13 +2215,16 @@ function openSearchWithFocus() {
   }
 }
 function renderNav() {
-  const navBtn = (n) => `<button type="button" class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" data-hash="${n.hash}"><svg class="ic"><use href="#${n.icon}"/></svg><span>${n.label}</span></button>`;
+  const navBtn = (n) => `<button type="button" class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" data-hash="${n.hash}"><svg class="ic"><use href="#${n.icon}"/></svg><span>${esc(t('nav_' + n.id))}</span></button>`;
   const html = NAV.map(navBtn).join('');
   // desktop sidebar: only Home + Search + Charts (Spotify layout); library lives in its own box
   $('#nav-desktop').innerHTML = NAV.filter((n) => ['home', 'search', 'charts'].includes(n.id)).map(navBtn).join('');
   $('#nav-mobile').innerHTML = html;
   $$('#nav-desktop .nav-item, #nav-mobile .nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (btn.closest('#nav-mobile') && !$('#nowplaying').classList.contains('hidden')) {
+        closeNowPlaying();
+      }
       if (btn.dataset.id === 'search') openSearchWithFocus();
       else location.hash = btn.dataset.hash;
     });
@@ -1633,15 +2371,19 @@ async function viewHome(view) {
   view.innerHTML = skeletonHTML;
   const now = new Date();
   const h = now.getHours();
-  const greet = h < 11 ? 'Good morning' : h < 16 ? 'Good afternoon' : 'Good evening';
+  const greet = h < 11 ? t('good_morning') : h < 16 ? t('good_afternoon') : t('good_evening');
   applyTint(greet);
   const d = await api('/api/home');
   const hist = Library.history.slice(0, 16);
   const favs = Library.favorites.slice(0, 12);
   const pls = Library.playlists.filter((p) => p.tracks && p.tracks.length);
   const saved = Library.saved.slice(0, 12);
-  const dateLine = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
-  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${greet}</h1></div></div>`;
+  let dateLine = '';
+  try { dateLine = now.toLocaleDateString(currentLang(), { weekday: 'long', day: 'numeric', month: 'long' }); }
+  catch { dateLine = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  const shortLang = currentLang().split('-')[0].toUpperCase();
+  const themeHref = currentTheme() === 'light' ? '#i-moon' : '#i-sun';
+  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(greet)}</h1></div><div class="hello-actions"><button type="button" id="home-lang-btn" class="tb-lang-btn" title="${esc(t('choose_language'))}">${icon('i-globe')}<span id="home-lang-code">${esc(shortLang)}</span></button><button type="button" id="home-theme-btn" class="tb-btn" title="Toggle theme"><svg class="ic" id="home-theme-ic"><use href="${themeHref}"/></svg></button></div></div>`;
   if (hist.length) {
     // Spotify-style: simple track rows (thumbnail + title + artist), no duration
     html += `<div class="shelf recent-shelf"><div class="shelf-title">Recently played</div>
@@ -1669,6 +2411,10 @@ async function viewHome(view) {
   }
   html += d.sections.map(shelfHTML).join('');
   view.innerHTML = html;
+  const hLang = $('#home-lang-btn', view);
+  if (hLang) hLang.addEventListener('click', () => openLanguageModal('app'));
+  const hTheme = $('#home-theme-btn', view);
+  if (hTheme) hTheme.addEventListener('click', toggleTheme);
   bindItems(view);
   $$('[data-pl]', view).forEach((el) => el.addEventListener('click', () => go(`#/localpl/${el.dataset.pl}`)));
   loadMixForYou();
@@ -1895,13 +2641,13 @@ async function viewSearch(view, q = '', filter = null) {
   const filters = ['all', 'songs', 'videos', 'albums', 'artists', 'playlists'];
   const hist = !q ? Library.history.slice(0, 6) : [];
   view.innerHTML = `
-    ${q ? '' : '<div class="page-title">Search</div>'}
-    <form id="search-form" class="search-bar${q ? ' has-q' : ''}" action="javascript:void(0)">${icon('i-search', 'ic search-ic')}<input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="What do you want to play?" value="${esc(q)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="search-clear" id="search-clear" title="Clear">${icon('i-x')}</button></form>
+    ${q ? '' : `<div class="page-title">${esc(t('nav_search'))}</div>`}
+    <form id="search-form" class="search-bar${q ? ' has-q' : ''}" action="javascript:void(0)">${icon('i-search', 'ic search-ic')}<input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="${esc(t('search_placeholder'))}" value="${esc(q)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="search-clear" id="search-clear" title="Clear">${icon('i-x')}</button></form>
     <div class="suggest" id="suggest"></div>
     ${q ? `<div class="search-chips">${filters.map((f) => `<button type="button" class="chip ${((filter || 'all') === f) ? 'active' : ''}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>` : recentSearchHTML()}
     <div id="search-results">${q
-      ? '<div class="loading-note">Searching…</div>'
-      : `${hist.length ? `<div class="shelf"><div class="shelf-title">Recently played</div><div class="track-list">${hist.map((s) => trackRowHTML({ ...s, subtitle: s.artist })).join('')}</div></div>` : ''}<div id="browse-all"><div class="shelf-title">Browse all</div><div class="mood-grid" id="browse-grid"><div class="loading-note">Loading…</div></div></div>`}</div>`;
+      ? `<div class="loading-note">${esc(t('searching'))}</div>`
+      : `${hist.length ? `<div class="shelf"><div class="shelf-title">${esc(t('recently_played'))}</div><div class="track-list">${hist.map((s) => trackRowHTML({ ...s, subtitle: s.artist })).join('')}</div></div>` : ''}<div id="browse-all"><div class="shelf-title">${esc(t('browse_all'))}</div><div class="mood-grid" id="browse-grid"><div class="loading-note">${esc(t('loading'))}</div></div></div>`}</div>`;
   bindSearchChrome(view, q, filter);
   if (!q) bindItems($('#search-results'));
   if (!q) {
@@ -2139,6 +2885,8 @@ function backupLibrary() {
       vol: store.get('vol', 100),
       sb_on: store.get('sb_on', true),
       yt_hq: store.get('yt_hq', false),
+      lang: currentLang(),
+      lyrics_tl: Player.lyricsLang || '',
     },
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -2192,6 +2940,14 @@ function restoreLibrary() {
             store.set('yt_hq', d.settings.yt_hq);
             Player.hq = d.settings.yt_hq;
             updateQualityButton();
+          }
+          if (typeof d.settings.lang === 'string' && d.settings.lang) {
+            setAppLanguage(d.settings.lang, { silent: true });
+          }
+          if (typeof d.settings.lyrics_tl === 'string') {
+            Player.lyricsLang = d.settings.lyrics_tl;
+            store.set('lyrics_tl', Player.lyricsLang);
+            updateLyricsTransButton();
           }
         }
         renderSidebarLibrary();
@@ -2898,7 +3654,7 @@ function switchNPTab(name) {
   $$('.np-tab').forEach((t) => t.classList.toggle('active', t.dataset.nptab === name));
   $$('.np-pane').forEach((p) => p.classList.toggle('active', p.id === 'np-' + name));
   if (name === 'related') loadRelated();
-  if (name === 'lyrics') { lastLyricIdx = -2; }
+  if (name === 'lyrics') { lastLyricIdx = -2; updateLyricsTransButton(); }
   if (name === 'queue') renderQueue();
 }
 $$('.np-tab').forEach((t) => t.addEventListener('click', () => switchNPTab(t.dataset.nptab)));
@@ -2922,6 +3678,10 @@ function toggleKaraoke() {
 }
 const karaokeBtn = $('#lyrics-karaoke');
 if (karaokeBtn) karaokeBtn.addEventListener('click', toggleKaraoke);
+const lyricsTransBtn = $('#lyrics-trans-btn');
+if (lyricsTransBtn) lyricsTransBtn.addEventListener('click', () => openLanguageModal('lyrics'));
+const langToggleBtn = $('#lang-toggle');
+if (langToggleBtn) langToggleBtn.addEventListener('click', () => openLanguageModal('app'));
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
@@ -3502,7 +4262,7 @@ function syncPipVideo() {
    deliberate pause clears wantPlay, so we never override the user. */
 const PIP_RESUME_MAX = 20; // ~24s of retries at the 1.2s interval before giving up
 function tryPipResume() {
-  if (!Player.floatOn || !Player.wantPlay) return;
+  if (!Player.wantPlay || Player.cued) return;
   if (!Player.yt || !Player.ready) return;
   const st = Player.yt.getPlayerState && Player.yt.getPlayerState();
   if (st === YT.PlayerState.PLAYING) { Player.pipResumeTries = 0; return; }
@@ -3515,8 +4275,22 @@ document.addEventListener('visibilitychange', () => {
   tryPipResume();
 });
 setInterval(() => {
-  if (document.hidden) tryPipResume();
-}, 1200);
+  if (document.hidden && Player.wantPlay && !Player.cued) tryPipResume();
+}, 1500);
+window.addEventListener('online', () => {
+  if (!Player.wantPlay || Player.cued || !Player.current || !Player.yt || !Player.ready) return;
+  const st = Player.yt.getPlayerState && Player.yt.getPlayerState();
+  if (st === YT.PlayerState.PLAYING) return;
+  const cur = (Player.yt.getCurrentTime && Player.yt.getCurrentTime()) || 0;
+  Player._stuckSince = 0;
+  Player._stallStep = 0;
+  toast(t('connection_restored'));
+  try {
+    Player.yt.loadVideoById({ videoId: Player.current.videoId, startSeconds: Math.max(0, cur), suggestedQuality: suggestedQuality() });
+    Player.yt.setPlaybackRate(Player.speed);
+    Player.yt.playVideo();
+  } catch {}
+});
 
 
 /* PWA: register a minimal (no-cache) service worker so the app is installable.
@@ -3540,6 +4314,7 @@ if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => setTimeout(hide, 1500));
   setTimeout(hide, 2800);
 })();
+applyStaticI18n();
 renderNav();
 renderSideQueue();
 updateThemeIcon();

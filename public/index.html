@@ -73,6 +73,8 @@ try {
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M15.2 2.1A9.8 9.8 0 1 0 21.9 15 8 8 0 0 1 15.2 2.1z"/></symbol>
   <symbol id="i-pip" viewBox="0 0 24 24"><path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h15A1.5 1.5 0 0 1 21 4.5v15a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5v-15zM5 5v14h14V5H5zm7 6h6v6h-6v-6z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14V4zM5 7h7v2H7v8h8v-4h2v6H5V7z"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm6.9 6h-3.1a15.6 15.6 0 0 0-1.4-3.6A8.1 8.1 0 0 1 18.9 8zM12 4.1c.9 1.2 1.6 2.5 2 3.9h-4c.4-1.4 1.1-2.7 2-3.9zM4.3 14a8.2 8.2 0 0 1 0-4h3.5a16.5 16.5 0 0 0 0 4H4.3zm.8 2h3.1c.3 1.3.8 2.5 1.4 3.6A8.1 8.1 0 0 1 5.1 16zm3.1-8H5.1a8.1 8.1 0 0 1 4.5-3.6A15.6 15.6 0 0 0 8.2 8zM12 19.9c-.9-1.2-1.6-2.5-2-3.9h4c-.4 1.4-1.1 2.7-2 3.9zm2.3-5.9H9.7a14.4 14.4 0 0 1 0-4h4.6a14.4 14.4 0 0 1 0 4zm.1 5.6c.6-1.1 1.1-2.3 1.4-3.6h3.1a8.1 8.1 0 0 1-4.5 3.6zm1.8-5.6a16.5 16.5 0 0 0 0-4h3.5a8.2 8.2 0 0 1 0 4h-3.5z"/></symbol>
+  <symbol id="i-translate" viewBox="0 0 24 24"><path d="M12.9 15.1 10.3 12.6l.03-.03A17.5 17.5 0 0 0 14 6h3V4h-7V2H8v2H1v2h11.2a15.3 15.3 0 0 1-3.1 5.3 15 15 0 0 1-2.3-3.3H4.8a17.2 17.2 0 0 0 3 4.6L2.7 17.6 4.1 19l5-5 3.1 3.1.7-2zm5.6-5.1h-2L12 22h2l1.1-3h4.8l1.1 3h2l-4.5-12zm-2.6 7 1.6-4.3L19.1 17h-3.2z"/></symbol>
 </svg>
 
 <div id="app">
@@ -88,7 +90,7 @@ try {
     <div class="side-box q-box">
       <div class="lib-head">
         <button type="button" class="lib-title" id="side-queue-btn" title="Open queue">
-          <svg class="ic"><use href="#i-queue"/></svg><span>Queue</span>
+          <svg class="ic"><use href="#i-queue"/></svg><span data-i18n="queue">Queue</span>
         </button>
         <button type="button" id="side-q-clear" class="icon-btn hidden" title="Clear your queue"><svg class="ic"><use href="#i-x"/></svg></button>
       </div>
@@ -96,11 +98,11 @@ try {
     </div>
     <div class="side-box lib-box">
       <div class="lib-head">
-        <button class="lib-title" id="lib-title-btn" title="Open your library"><svg class="ic"><use href="#i-library"/></svg><span>Your Library</span></button>
+        <button class="lib-title" id="lib-title-btn" title="Open your library"><svg class="ic"><use href="#i-library"/></svg><span data-i18n="your_library">Your Library</span></button>
         <button id="lib-collapse" class="icon-btn" title="Collapse your library"><svg class="ic"><use href="#i-expand"/></svg></button>
       </div>
       <div id="lib-list"></div>
-      <div class="sidebar-footer">Bre Music · free web music player</div>
+      <div class="sidebar-footer" data-i18n="footer">Bre Music · free web music player</div>
     </div>
   </aside>
 
@@ -113,9 +115,13 @@ try {
       </div>
       <button type="button" id="tb-search" class="tb-search" title="Search">
         <svg class="ic"><use href="#i-search"/></svg>
-        <span>What do you want to play?</span>
+        <span data-i18n="search_placeholder">What do you want to play?</span>
       </button>
       <div class="tb-actions">
+        <button id="lang-toggle" class="tb-lang-btn" title="Language">
+          <svg class="ic"><use href="#i-globe"/></svg>
+          <span id="lang-code">ID</span>
+        </button>
         <button id="theme-toggle" class="tb-btn" title="Toggle theme">
           <svg class="ic" id="theme-ic"><use href="#i-sun"/></svg>
         </button>
@@ -169,14 +175,14 @@ try {
       <div class="np-handle" aria-hidden="true"></div>
       <div class="np-topbar">
         <button id="np-close" class="icon-btn" title="Minimize"><svg class="ic"><use href="#i-chev-down"/></svg></button>
-        <span class="np-caption">Now Playing</span>
+        <span class="np-caption" data-i18n="now_playing">Now Playing</span>
         <button id="np-sleep" class="icon-btn" title="Sleep timer"><svg class="ic"><use href="#i-clock"/></svg></button>
       </div>
       <div class="np-tabs">
-        <button data-nptab="player" class="np-tab active"><svg class="ic"><use href="#i-note"/></svg>Song</button>
-        <button data-nptab="lyrics" class="np-tab"><svg class="ic"><use href="#i-mic"/></svg>Lyrics</button>
-        <button data-nptab="queue" class="np-tab"><svg class="ic"><use href="#i-queue"/></svg>Queue</button>
-        <button data-nptab="related" class="np-tab"><svg class="ic"><use href="#i-radio"/></svg>Related</button>
+        <button data-nptab="player" class="np-tab active"><svg class="ic"><use href="#i-note"/></svg><span data-i18n="tab_song">Song</span></button>
+        <button data-nptab="lyrics" class="np-tab"><svg class="ic"><use href="#i-mic"/></svg><span data-i18n="tab_lyrics">Lyrics</span></button>
+        <button data-nptab="queue" class="np-tab"><svg class="ic"><use href="#i-queue"/></svg><span data-i18n="tab_queue">Queue</span></button>
+        <button data-nptab="related" class="np-tab"><svg class="ic"><use href="#i-radio"/></svg><span data-i18n="tab_related">Related</span></button>
       </div>
       <div class="np-body">
         <section id="np-player" class="np-pane active">
@@ -198,15 +204,15 @@ try {
             <button id="np-repeat" class="icon-btn" title="Repeat"><svg class="ic"><use href="#i-repeat"/></svg></button>
           </div>
           <div class="np-actions">
-            <button id="np-playnext" class="pill-btn hidden" title="Play next"><svg class="ic"><use href="#i-next"/></svg><span>Play next</span></button>
-            <button id="np-queueadd" class="pill-btn hidden" title="Add to queue"><svg class="ic"><use href="#i-queue"/></svg><span>Add to queue</span></button>
-            <button id="np-like" class="pill-btn"><svg class="ic"><use href="#i-heart-o"/></svg><span>Favorite</span></button>
-            <button id="np-addpl" class="pill-btn"><svg class="ic"><use href="#i-plus"/></svg><span>Playlist</span></button>
-            <button id="np-more" class="pill-btn" title="More"><svg class="ic"><use href="#i-more"/></svg><span>More</span></button>
-            <button id="np-download" class="pill-btn np-extra" title="Download"><svg class="ic"><use href="#i-download"/></svg><span>Download</span></button>
-            <button id="np-share" class="pill-btn np-extra" title="Share"><svg class="ic"><use href="#i-share"/></svg><span>Share</span></button>
+            <button id="np-playnext" class="pill-btn hidden" title="Play next"><svg class="ic"><use href="#i-next"/></svg><span data-i18n="play_next">Play next</span></button>
+            <button id="np-queueadd" class="pill-btn hidden" title="Add to queue"><svg class="ic"><use href="#i-queue"/></svg><span data-i18n="add_queue">Add to queue</span></button>
+            <button id="np-like" class="pill-btn"><svg class="ic"><use href="#i-heart-o"/></svg><span data-i18n="favorite">Favorite</span></button>
+            <button id="np-addpl" class="pill-btn"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="playlist">Playlist</span></button>
+            <button id="np-more" class="pill-btn" title="More"><svg class="ic"><use href="#i-more"/></svg><span data-i18n="more">More</span></button>
+            <button id="np-download" class="pill-btn np-extra" title="Download"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="download">Download</span></button>
+            <button id="np-share" class="pill-btn np-extra" title="Share"><svg class="ic"><use href="#i-share"/></svg><span data-i18n="share">Share</span></button>
             <button id="np-speed" class="pill-btn np-extra" title="Playback speed"><svg class="ic"><use href="#i-clock"/></svg><span>1×</span></button>
-            <button id="np-float" class="pill-btn np-extra" title="Floating widget"><svg class="ic"><use href="#i-pip"/></svg><span>Widget</span></button>
+            <button id="np-float" class="pill-btn np-extra" title="Floating widget"><svg class="ic"><use href="#i-pip"/></svg><span data-i18n="widget">Widget</span></button>
             <button id="np-quality" class="pill-btn np-extra" title="YouTube Music audio — tap for YouTube max quality"><span>Quality</span></button>
             <button id="np-sb" class="pill-btn np-extra" title="SponsorBlock auto-skip"><svg class="ic"><use href="#i-next"/></svg><span>SB</span></button>
             <div class="np-volume">
@@ -216,8 +222,14 @@ try {
           <div id="np-lyric-preview" title="Open lyrics"></div>
         </section>
         <section id="np-lyrics" class="np-pane">
-          <button type="button" id="lyrics-karaoke" class="lyrics-karaoke" title="Karaoke mode — bigger lyrics"><svg class="ic"><use href="#i-mic"/></svg></button>
-          <div id="lyrics-container"><div class="lyrics-empty">No lyrics yet</div></div>
+          <div class="lyrics-tools">
+            <button type="button" id="lyrics-trans-btn" class="lyrics-trans-btn" title="Translate lyrics">
+              <svg class="ic"><use href="#i-translate"/></svg>
+              <span id="lyrics-trans-label" data-i18n="translate">Translate</span>
+            </button>
+            <button type="button" id="lyrics-karaoke" class="lyrics-karaoke" title="Karaoke mode — bigger lyrics"><svg class="ic"><use href="#i-mic"/></svg></button>
+          </div>
+          <div id="lyrics-container"><div class="lyrics-empty" data-i18n="no_lyrics_yet">No lyrics yet</div></div>
           <div id="lyrics-source"></div>
         </section>
         <section id="np-queue" class="np-pane"><div id="queue-list"></div></section>
@@ -232,7 +244,7 @@ try {
       <h3 id="modal-title">Add to playlist</h3>
       <div id="modal-body"></div>
       <div class="modal-actions">
-        <button id="modal-cancel" class="pill-btn">Close</button>
+        <button id="modal-cancel" class="pill-btn" data-i18n="close">Close</button>
       </div>
     </div>
   </div>

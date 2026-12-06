@@ -3,7 +3,7 @@ const express = require('express');
 const path = require('path');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '512kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const YTM = 'https://music.youtube.com/youtubei/v1';
@@ -23,11 +23,20 @@ const HEADERS = {
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
 };
 
-async function yt(endpoint, body = {}, query = '') {
+function sanitizeLang(raw, fallback = 'id') {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(s) ? s : fallback;
+}
+
+async function yt(endpoint, body = {}, query = '', hl = 'id') {
+  const lang = sanitizeLang(hl, 'id');
+  const ctx = lang === CONTEXT.client.hl
+    ? CONTEXT
+    : { client: { ...CONTEXT.client, hl: lang } };
   const res = await fetch(`${YTM}/${endpoint}?prettyPrint=false${query}`, {
     method: 'POST',
     headers: HEADERS,
-    body: JSON.stringify({ context: CONTEXT, ...body }),
+    body: JSON.stringify({ context: ctx, ...body }),
   });
   if (!res.ok) throw new Error(`YTM ${endpoint} -> ${res.status}`);
   return res.json();
@@ -260,8 +269,9 @@ function cached(key, ttlMs, fn) {
 
 app.get('/api/home', async (req, res) => {
   try {
-    const data = await cached('home_ID', 10 * 60 * 1000, async () => {
-      let d = await yt('browse', { browseId: 'FEmusic_home' });
+    const hl = sanitizeLang(req.query.hl, 'id');
+    const data = await cached(`home_${hl}`, 10 * 60 * 1000, async () => {
+      let d = await yt('browse', { browseId: 'FEmusic_home' }, '', hl);
       let sections = [];
       let sl = findFirst(d, 'sectionListRenderer');
       if (sl) sections = parseSections(sl.contents);
@@ -276,7 +286,7 @@ app.get('/api/home', async (req, res) => {
           && sl.continuations[0].nextContinuationData.continuation);
       let n = 0;
       while (token && n < 3) {
-        const d2 = await yt('browse', { continuation: token });
+        const d2 = await yt('browse', { continuation: token }, '', hl);
         const added = continuationContents(d2);
         if (!added.length) break;
         sections = sections.concat(parseSections(added));
@@ -293,8 +303,9 @@ app.get('/api/home', async (req, res) => {
 
 app.get('/api/charts', async (req, res) => {
   try {
-    const data = await cached('charts', 30 * 60 * 1000, async () => {
-      const d = await yt('browse', { browseId: 'FEmusic_charts' });
+    const hl = sanitizeLang(req.query.hl, 'id');
+    const data = await cached(`charts_${hl}`, 30 * 60 * 1000, async () => {
+      const d = await yt('browse', { browseId: 'FEmusic_charts' }, '', hl);
       const sl = findFirst(d, 'sectionListRenderer');
       return { sections: sl ? parseSections(sl.contents) : [] };
     });
@@ -330,8 +341,9 @@ app.get('/api/sponsorblock', async (req, res) => {
 
 app.get('/api/moods', async (req, res) => {
   try {
-    const data = await cached('moods', 60 * 60 * 1000, async () => {
-      const d = await yt('browse', { browseId: 'FEmusic_moods_and_genres' });
+    const hl = sanitizeLang(req.query.hl, 'id');
+    const data = await cached(`moods_${hl}`, 60 * 60 * 1000, async () => {
+      const d = await yt('browse', { browseId: 'FEmusic_moods_and_genres' }, '', hl);
       const cats = findAll(d, 'musicNavigationButtonRenderer').map((b) => ({
         title: text(b.buttonText),
         color: b.solid ? '#' + (b.solid.leftStripeColor >>> 0).toString(16).padStart(8, '0').slice(2) : null,
@@ -359,9 +371,10 @@ app.get('/api/search', async (req, res) => {
     const q = String(req.query.q || '').trim();
     if (!q) return res.json({ sections: [] });
     const filter = req.query.filter;
+    const hl = sanitizeLang(req.query.hl, 'id');
     const body = { query: q };
     if (filter && SEARCH_PARAMS[filter]) body.params = SEARCH_PARAMS[filter];
-    const d = await yt('search', body);
+    const d = await yt('search', body, '', hl);
     const sections = [];
     const shelves = findAll(d, 'musicShelfRenderer');
     for (const shelf of shelves) {
@@ -920,6 +933,108 @@ app.get('/api/lyrics', async (req, res) => {
   }
 });
 
+
+/* ---------------- text / lyrics translation (Google Translate gtx) ---------------- */
+const translateCache = new Map();
+function setTranslateCache(key, val) {
+  if (translateCache.size > 250) {
+    const firstKey = translateCache.keys().next().value;
+    if (firstKey !== undefined) translateCache.delete(firstKey);
+  }
+  translateCache.set(key, val);
+}
+
+async function translateBatch(uniqueLines, target) {
+  const chunks = [];
+  let cur = [];
+  let curLen = 0;
+  for (let i = 0; i < uniqueLines.length; i++) {
+    const line = uniqueLines[i];
+    const addLen = line.length + 12;
+    if (cur.length && curLen + addLen > 1800) {
+      chunks.push(cur);
+      cur = [];
+      curLen = 0;
+    }
+    cur.push({ idx: i, text: line });
+    curLen += addLen;
+  }
+  if (cur.length) chunks.push(cur);
+
+  const out = new Array(uniqueLines.length).fill('');
+  await Promise.all(chunks.map(async (chunk) => {
+    const joined = chunk.map((c) => c.text).join('\n');
+    const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t`;
+    const r = await fetchTimeout(u, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      body: new URLSearchParams({ q: joined }).toString(),
+    }, 7000);
+    if (!r.ok) throw new Error(`translate -> ${r.status}`);
+    const j = await r.json();
+    const full = Array.isArray(j && j[0]) ? j[0].map((seg) => (seg && seg[0]) || '').join('') : '';
+    const split = full.split('\n');
+    if (split.length === chunk.length) {
+      for (let k = 0; k < chunk.length; k++) out[chunk[k].idx] = split[k].trim();
+    } else {
+      // Fallback: translate each line individually if newline count shifted
+      await Promise.all(chunk.map(async (c) => {
+        try {
+          const r2 = await fetchTimeout(u, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+            body: new URLSearchParams({ q: c.text }).toString(),
+          }, 5000);
+          if (!r2.ok) return;
+          const j2 = await r2.json();
+          out[c.idx] = Array.isArray(j2 && j2[0]) ? j2[0].map((s) => (s && s[0]) || '').join('').trim() : c.text;
+        } catch {
+          out[c.idx] = c.text;
+        }
+      }));
+    }
+  }));
+  return out;
+}
+
+app.post('/api/translate', async (req, res) => {
+  try {
+    const target = sanitizeLang(req.body && req.body.target, '');
+    const rawLines = Array.isArray(req.body && req.body.lines) ? req.body.lines : [];
+    if (!target || !rawLines.length) return res.status(400).json({ error: 'target and lines required' });
+    const lines = rawLines.slice(0, 350).map((x) => String(x ?? '').replace(/\r/g, '').replace(/\n+/g, ' ').trim());
+
+    const uniqueMap = new Map();
+    const uniqueLines = [];
+    for (const line of lines) {
+      if (!line || line === '♪' || line === '…') continue;
+      if (!uniqueMap.has(line)) {
+        uniqueMap.set(line, uniqueLines.length);
+        uniqueLines.push(line);
+      }
+    }
+    if (!uniqueLines.length) return res.json({ target, translations: lines });
+
+    const cacheKey = `${target}:${uniqueLines.join('\u0001')}`;
+    let translatedUnique = translateCache.get(cacheKey);
+    if (!translatedUnique) {
+      translatedUnique = await translateBatch(uniqueLines, target);
+      setTranslateCache(cacheKey, translatedUnique);
+    }
+
+    const translations = lines.map((line) => {
+      if (!line || line === '♪' || line === '…') return '';
+      const i = uniqueMap.get(line);
+      return i !== undefined ? (translatedUnique[i] || '') : '';
+    });
+    res.json({ target, translations });
+  } catch (e) {
+    res.status(502).json({ error: e.message || 'translation failed' });
+  }
+});
 
 /* album-art proxy so the PiP canvas is not CORS-tainted */
 app.get('/api/thumb', async (req, res) => {

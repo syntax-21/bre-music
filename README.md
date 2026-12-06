@@ -4,7 +4,9 @@
 
 # Bre Music
 
-**Pemutar musik web gratis** bergaya Spotify, katalog [YouTube Music](https://music.youtube.com). Tanpa akun.
+**Pemutar musik web & Android gratis** bergaya Spotify, katalog [YouTube Music](https://music.youtube.com). Tanpa akun.
+
+- **Website:** [bre-music.vercel.app](https://bre-music.vercel.app)
 
 Project **Bre Music** ini **gratis** dan **bebas dipakai**. Fork, ubah, deploy sendiri, atau bagikan — silakan.
 
@@ -22,11 +24,12 @@ Tidak berafiliasi dengan YouTube, Google, atau Spotify.
 
 ## Cara memakai website
 
-1. Buka website Bre Music
+1. Buka **[bre-music.vercel.app](https://bre-music.vercel.app)** (atau install APK Android-nya)
 2. Cari lagu, atau pilih dari Home / Charts / Browse all
 3. Lagu pertama langsung play. Kalau klik lagu lain, Now Playing menampilkan lagu baru — tekan **Play** untuk mengganti putaran
 4. Ikon hati = favorit. **Playlist** = simpan ke folder. Di halaman album/artis, **Save** masuk tab Saved
 5. Pindah HP? Library → **Backup**, di perangkat baru **Restore**
+6. Ganti bahasa lewat ikon bola dunia (pojok kanan atas di desktop atau di halaman Home pada HP)
 
 ### Desktop / PC
 
@@ -34,11 +37,10 @@ Di laptop atau komputer, Bre Music langsung siap. Buka situsnya, pilih lagu, dan
 
 ### Putar di latar belakang (Android)
 
-Musik tetap jalan saat layar terkunci atau pindah aplikasi, **tanpa mode desktop**.
+Musik tetap jalan saat layar terkunci atau pindah aplikasi:
 
-Buka Bre Music di **[Brave Browser](https://play.google.com/store/apps/details?id=com.brave.browser)** — putar lagu, lalu keluar dari tab atau kunci HP. Audio tetap berlanjut.
-
-Di Chrome, aktifkan **⋮ → Situs desktop** jika ingin hasil serupa.
+- **Via APK Bre Music:** sudah dilengkapi *Foreground Service* & custom WebView agar audio tetap berlanjut di latar belakang dan notifikasi kontrol aktif.
+- **Via Browser:** buka [bre-music.vercel.app](https://bre-music.vercel.app) di **[Brave Browser](https://play.google.com/store/apps/details?id=com.brave.browser)** — putar lagu, lalu keluar dari tab atau kunci HP. Di Chrome, aktifkan **⋮ → Situs desktop** jika ingin hasil serupa.
 
 ---
 
@@ -80,7 +82,8 @@ Tanpa login, tersimpan di perangkat ini.
 - Rename, hapus, urutkan lagu (panah atau drag di desktop)
 
 ### Player
-- Streaming YouTube IFrame (audio YouTube Music)
+- Streaming YouTube IFrame (audio adaptif YouTube Music — tidak mudah macet di jaringan seluler)
+- Auto-recovery pemutaran otomatis saat buffering tersendat, ter-pause sendiri, atau koneksi terputus lalu kembali online
 - Quality di menu ⋮ — bisa dinaikkan ke YouTube max
 - Preview lagu lain tanpa memutus yang sedang play
 - Shuffle & Repeat (mati / semua / satu)
@@ -88,7 +91,8 @@ Tanpa login, tersimpan di perangkat ini.
 - Antrian: Your queue dulu, lalu radio. Tersimpan saat refresh
 - Play next / Add to queue
 - Related: lagu, album, playlist, artis
-- Lirik sinkron — tap baris untuk loncat
+- Lirik sinkron — tap baris untuk loncat, mode Karaoke, dan **terjemahan lirik ke 48 bahasa** langsung di bawah baris asli
+- **Multi-bahasa (48 bahasa dunia & daerah)** — termasuk Indonesia, Inggris, Melayu, Jawa, Sunda, Jepang, Korea, Mandarin, Arab (RTL), dan lainnya
 - Share (menu HP atau salin tautan)
 - Download MP3
 - SponsorBlock — skip intro/sponsor (bisa dimatikan)
@@ -138,13 +142,31 @@ Atau di dashboard Vercel: **Import Git Repository** → pilih repo **Bre Music**
 
 ---
 
+## Build Aplikasi Android (APK)
+
+Proyek Android WebView (Kotlin, `minSdk 24` / Android 7.0 – Android 15, jalan di HP Android & emulator) tersedia di folder `android/` dan langsung terhubung ke **[bre-music.vercel.app](https://bre-music.vercel.app)**.
+
+### Opsi 1 — Otomatis via GitHub Actions (Tanpa Android Studio)
+1. Push perubahan ke branch `main`, atau buka tab **Actions** → **Build Android APK** → klik **Run workflow**.
+2. Setelah selesai (~2–3 menit), unduh artifact **`BreMusic-APK`**.
+3. Ekstrak file `.zip` lalu install **`BreMusic-debug.apk`** di HP Android atau emulator.
+
+### Opsi 2 — Manual via Android Studio
+1. Buka **Android Studio** → **Open** → pilih folder `android/`.
+2. Tunggu **Gradle Sync** selesai.
+3. Pilih **Build → Build Bundle(s) / APK(s) → Build APK(s)** (ubah `BASE_URL` di `android/app/build.gradle.kts` jika menggunakan domain sendiri).
+
+---
+
 ## Isi repo
 
 ```
 bre-music/
-├── public/           # website Bre Music (HTML, CSS, JS, icon)
-├── server.js         # API: YouTube Music, lirik, download
-├── api/index.js      # entry Vercel
+├── public/                        # website Bre Music (HTML, CSS, JS, icon)
+├── android/                       # proyek APK Android Studio WebView (Kotlin)
+├── .github/workflows/             # CI static checks & build APK otomatis
+├── server.js                      # API: YouTube Music, lirik, terjemahan, download
+├── api/index.js                   # entry Vercel
 ├── vercel.json
 ├── package.json
 └── README.md
@@ -160,4 +182,4 @@ Jalankan, bagikan, ubah, dan deploy ulang sesukamu. Tidak ada biaya.
 
 ---
 
-**Bre Music** — free web music player.
+**[Buka Bre Music](https://bre-music.vercel.app)** — free web & Android music player.
