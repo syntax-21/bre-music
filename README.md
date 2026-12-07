@@ -5,7 +5,7 @@
 <h1 align="center">Bre Music</h1>
 
 <p align="center">
-  Pemutar musik web, PWA, dan wrapper Android (WebView) berbasis katalog YouTube Music tanpa login.
+  Pemutar musik katalog YouTube Music tanpa login.
 </p>
 
 <p align="center">
