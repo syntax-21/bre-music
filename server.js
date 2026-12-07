@@ -29,20 +29,70 @@ function sanitizeLang(raw, fallback = 'id') {
   return /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,4})?$/.test(s) ? s : fallback;
 }
 
-const YTM_HL_MAP = { tl: 'fil' };
+// YouTube Music InnerTube rejects unsupported hl codes (e.g. jw, su) with HTTP 400.
+// Map known regional/legacy codes to supported YTM hl and auto-fallback on 400/404.
+const YTM_HL_MAP = { jw: 'id', su: 'id', tl: 'fil', he: 'iw', no: 'nb' };
+const _ytmUnsupportedHl = new Set();
+
+function resolveYtmHl(hl) {
+  const raw = sanitizeLang(hl, 'id');
+  const mapped = YTM_HL_MAP[raw] || raw;
+  return _ytmUnsupportedHl.has(mapped) ? 'id' : mapped;
+}
+
 async function yt(endpoint, body = {}, query = '', hl = 'id') {
-  const rawLang = sanitizeLang(hl, 'id');
-  const lang = YTM_HL_MAP[rawLang] || rawLang;
-  const ctx = lang === CONTEXT.client.hl
-    ? CONTEXT
-    : { client: { ...CONTEXT.client, hl: lang } };
-  const res = await fetch(`${YTM}/${endpoint}?prettyPrint=false${query}`, {
-    method: 'POST',
-    headers: HEADERS,
-    body: JSON.stringify({ context: ctx, ...body }),
-  });
+  const lang = resolveYtmHl(hl);
+  const run = async (useHl) => {
+    const ctx = useHl === CONTEXT.client.hl
+      ? CONTEXT
+      : { client: { ...CONTEXT.client, hl: useHl } };
+    return fetch(`${YTM}/${endpoint}?prettyPrint=false${query}`, {
+      method: 'POST',
+      headers: HEADERS,
+      body: JSON.stringify({ context: ctx, ...body }),
+    });
+  };
+  let res = await run(lang);
+  if (!res.ok && lang !== 'id' && (res.status === 400 || res.status === 404)) {
+    _ytmUnsupportedHl.add(lang);
+    res = await run('id');
+  }
+  if (!res.ok && lang !== 'en' && (res.status === 400 || res.status === 404)) {
+    res = await run('en');
+  }
   if (!res.ok) throw new Error(`YTM ${endpoint} -> ${res.status}`);
   return res.json();
+}
+
+async function localizeItemTitles(items, targetHl) {
+  if (!Array.isArray(items) || !items.length) return items;
+  const raw = sanitizeLang(targetHl, 'id');
+  const effective = resolveYtmHl(raw);
+  // Only translate shelf/category titles when YTM had to fall back to a different language
+  // (e.g. jw/su -> id), not for simple code aliases like tl->fil, he->iw, no->nb.
+  const aliasOnly = (raw === 'tl' && effective === 'fil')
+    || (raw === 'he' && effective === 'iw')
+    || (raw === 'no' && effective === 'nb');
+  if (raw === effective || aliasOnly) return items;
+  const idxs = [];
+  const titles = [];
+  items.forEach((it, i) => {
+    if (it && typeof it.title === 'string' && it.title.trim()) {
+      idxs.push(i);
+      titles.push(it.title.trim());
+    }
+  });
+  if (!titles.length) return items;
+  try {
+    const tr = await translateBatch(titles, raw, effective);
+    if (Array.isArray(tr) && tr.length === titles.length) {
+      return items.map((it, i) => {
+        const pos = idxs.indexOf(i);
+        return pos >= 0 && tr[pos] ? { ...it, title: tr[pos] } : it;
+      });
+    }
+  } catch {}
+  return items;
 }
 
 /* ---------------- deep helpers ---------------- */
@@ -300,6 +350,7 @@ app.get('/api/home', async (req, res) => {
         token = continuationToken(d2);
         n++;
       }
+      sections = await localizeItemTitles(sections, hl);
       return { sections };
     });
     res.json(data);
@@ -314,7 +365,8 @@ app.get('/api/charts', async (req, res) => {
     const data = await cached(`charts_${hl}`, 30 * 60 * 1000, async () => {
       const d = await yt('browse', { browseId: 'FEmusic_charts' }, '', hl);
       const sl = findFirst(d, 'sectionListRenderer');
-      return { sections: sl ? parseSections(sl.contents) : [] };
+      const sections = await localizeItemTitles(sl ? parseSections(sl.contents) : [], hl);
+      return { sections };
     });
     res.json(data);
   } catch (e) {
@@ -357,7 +409,8 @@ app.get('/api/moods', async (req, res) => {
         browseId: b.clickCommand && b.clickCommand.browseEndpoint && b.clickCommand.browseEndpoint.browseId,
         params: b.clickCommand && b.clickCommand.browseEndpoint && b.clickCommand.browseEndpoint.params,
       }));
-      return { categories: cats.filter((c) => c.browseId) };
+      const categories = await localizeItemTitles(cats.filter((c) => c.browseId), hl);
+      return { categories };
     });
     res.json(data);
   } catch (e) {
@@ -1662,11 +1715,26 @@ async function tursoPipeline(statements) {
   return out;
 }
 
+function extractClientIp(req) {
+  const hdr = (req && req.headers) || {};
+  const xff = String(hdr['x-forwarded-for'] || '').split(',')[0].trim();
+  const raw = xff || String(hdr['x-real-ip'] || hdr['cf-connecting-ip'] || (req && req.socket && req.socket.remoteAddress) || '').trim();
+  const cleaned = raw.replace(/^::ffff:/i, '').trim();
+  return /^[0-9a-fA-F:.]{3,45}$/.test(cleaned) ? cleaned : '';
+}
+function extractClientCity(req) {
+  const hdr = (req && req.headers) || {};
+  const raw = String(hdr['x-vercel-ip-city'] || '').trim();
+  if (!raw) return '';
+  try { return cleanField(decodeURIComponent(raw), 48); }
+  catch { return cleanField(raw, 48); }
+}
+
 async function ensureTursoDeviceSchema() {
   const cfg = tursoConfig();
   if (!cfg) return false;
   if (_tursoSchemaUrl === cfg.httpUrl) return true;
-  await tursoPipeline([
+  const [, , colRows] = await tursoPipeline([
     {
       sql: `CREATE TABLE IF NOT EXISTS android_devices (
         install_id TEXT PRIMARY KEY,
@@ -1681,13 +1749,21 @@ async function ensureTursoDeviceSchema() {
         locale TEXT NOT NULL DEFAULT '',
         screen TEXT NOT NULL DEFAULT '',
         country TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
         first_seen TEXT NOT NULL,
         last_seen TEXT NOT NULL,
         launches INTEGER NOT NULL DEFAULT 1
       )`,
     },
     { sql: 'CREATE INDEX IF NOT EXISTS idx_android_devices_last_seen ON android_devices(last_seen DESC)' },
+    { sql: 'PRAGMA table_info(android_devices)' },
   ]);
+  const cols = new Set((colRows || []).map((r) => String(r.name || '').toLowerCase()));
+  const alters = [];
+  if (cols.size && !cols.has('city')) alters.push({ sql: "ALTER TABLE android_devices ADD COLUMN city TEXT NOT NULL DEFAULT ''" });
+  if (cols.size && !cols.has('ip')) alters.push({ sql: "ALTER TABLE android_devices ADD COLUMN ip TEXT NOT NULL DEFAULT ''" });
+  if (alters.length) await tursoPipeline(alters);
   _tursoSchemaUrl = cfg.httpUrl;
   return true;
 }
@@ -1727,6 +1803,8 @@ app.post('/api/device-register', async (req, res) => {
     if (!/^[a-zA-Z0-9_-]{8,64}$/.test(installId)) {
       return res.status(400).json({ error: 'Invalid installId' });
     }
+    const rawLegacy = cleanField(b.legacyInstallId, 64);
+    const legacyInstallId = (/^[a-zA-Z0-9_-]{8,64}$/.test(rawLegacy) && rawLegacy !== installId) ? rawLegacy : '';
 
     const manufacturer = cleanField(b.manufacturer, 48);
     const brand = cleanField(b.brand, 48);
@@ -1740,6 +1818,8 @@ app.post('/api/device-register', async (req, res) => {
     const screen = cleanField(b.screen, 24);
     const rawCountry = (req.headers && (req.headers['x-vercel-ip-country'] || req.headers['cf-ipcountry'])) || b.country || '';
     const country = cleanField(rawCountry, 8).toUpperCase();
+    const city = extractClientCity(req);
+    const ip = extractClientIp(req);
     const hintRaw = cleanField(b.event, 16).toLowerCase();
     const clientHint = (hintRaw === 'install' || hintRaw === 'update' || hintRaw === 'heartbeat') ? hintRaw : 'install';
 
@@ -1761,10 +1841,19 @@ app.post('/api/device-register', async (req, res) => {
     if (tursoConfig()) {
       try {
         await ensureTursoDeviceSchema();
-        const [foundRows] = await tursoPipeline([
-          { sql: 'SELECT app_version, version_code, launches FROM android_devices WHERE install_id = ? LIMIT 1', args: [installId] },
-        ]);
-        const existing = foundRows[0] || null;
+        const lookupStmts = [
+          { sql: 'SELECT install_id, app_version, version_code, launches FROM android_devices WHERE install_id = ? LIMIT 1', args: [installId] },
+        ];
+        if (legacyInstallId) {
+          lookupStmts.push({
+            sql: 'SELECT install_id, app_version, version_code, launches FROM android_devices WHERE install_id = ? LIMIT 1',
+            args: [legacyInstallId],
+          });
+        }
+        const lookupRes = await tursoPipeline(lookupStmts);
+        const existingByNew = (lookupRes[0] && lookupRes[0][0]) || null;
+        const existingByLegacy = (lookupRes[1] && lookupRes[1][0]) || null;
+        const existing = existingByNew || existingByLegacy;
         if (!existing) {
           event = 'install';
           const [, countRows] = await tursoPipeline([
@@ -1772,12 +1861,12 @@ app.post('/api/device-register', async (req, res) => {
               sql: `INSERT INTO android_devices (
                 install_id, manufacturer, brand, model, device,
                 android_version, sdk_int, app_version, version_code,
-                locale, screen, country, first_seen, last_seen, launches
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+                locale, screen, country, city, ip, first_seen, last_seen, launches
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
               args: [
                 installId, manufacturer, brand, model, device,
                 androidVersion, sdkInt, appVersion, versionCode,
-                locale, screen, country, nowIso, nowIso,
+                locale, screen, country, city, ip, nowIso, nowIso,
               ],
             },
             { sql: 'SELECT COUNT(*) AS total FROM android_devices' },
@@ -1788,23 +1877,59 @@ app.post('/api/device-register', async (req, res) => {
           const prevCode = Number(existing.version_code || 0);
           const versionChanged = (appVersion && appVersion !== prevAppVersion) || (versionCode && versionCode !== prevCode);
           event = versionChanged ? 'update' : 'heartbeat';
-          const [, countRows] = await tursoPipeline([
-            {
+          const updateStmts = [];
+          if (!existingByNew && existingByLegacy) {
+            // Seamlessly migrate legacy UUID row to persistent ANDROID_ID hash
+            updateStmts.push({
+              sql: `UPDATE android_devices SET
+                install_id = ?,
+                manufacturer = ?, brand = ?, model = ?, device = ?,
+                android_version = ?, sdk_int = ?, app_version = ?, version_code = ?,
+                locale = ?, screen = ?,
+                country = CASE WHEN ? != '' THEN ? ELSE country END,
+                city = CASE WHEN ? != '' THEN ? ELSE city END,
+                ip = CASE WHEN ? != '' THEN ? ELSE ip END,
+                last_seen = ?, launches = launches + 1
+              WHERE install_id = ?`,
+              args: [
+                installId,
+                manufacturer, brand, model, device,
+                androidVersion, sdkInt, appVersion, versionCode,
+                locale, screen,
+                country, country,
+                city, city,
+                ip, ip,
+                nowIso, legacyInstallId,
+              ],
+            });
+          } else {
+            updateStmts.push({
               sql: `UPDATE android_devices SET
                 manufacturer = ?, brand = ?, model = ?, device = ?,
                 android_version = ?, sdk_int = ?, app_version = ?, version_code = ?,
-                locale = ?, screen = ?, country = CASE WHEN ? != '' THEN ? ELSE country END,
+                locale = ?, screen = ?,
+                country = CASE WHEN ? != '' THEN ? ELSE country END,
+                city = CASE WHEN ? != '' THEN ? ELSE city END,
+                ip = CASE WHEN ? != '' THEN ? ELSE ip END,
                 last_seen = ?, launches = launches + 1
               WHERE install_id = ?`,
               args: [
                 manufacturer, brand, model, device,
                 androidVersion, sdkInt, appVersion, versionCode,
-                locale, screen, country, country,
+                locale, screen,
+                country, country,
+                city, city,
+                ip, ip,
                 nowIso, installId,
               ],
-            },
-            { sql: 'SELECT COUNT(*) AS total FROM android_devices' },
-          ]);
+            });
+            if (existingByLegacy) {
+              updateStmts.push({ sql: 'DELETE FROM android_devices WHERE install_id = ?', args: [legacyInstallId] });
+            }
+          }
+          updateStmts.push({ sql: 'SELECT COUNT(*) AS total FROM android_devices' });
+          const updateRes = await tursoPipeline(updateStmts);
+          const countRows = updateRes[updateRes.length - 1] || [];
           totalDevices = countRows[0] ? Number(countRows[0].total) : null;
         }
         stored = true;
@@ -1816,8 +1941,9 @@ app.post('/api/device-register', async (req, res) => {
     let notified = false;
     if (event === 'install' || event === 'update') {
       const label = formatDeviceLabel(manufacturer, brand, model);
-      const shortId = installId.slice(0, 8);
+      const shortId = installId.slice(0, 12);
       const totalLine = totalDevices !== null ? ` (#${totalDevices})` : '';
+      const locStr = [city, country].filter(Boolean).join(', ') || '-';
       let msg = '';
       if (event === 'install') {
         msg = [
@@ -1825,7 +1951,8 @@ app.post('/api/device-register', async (req, res) => {
           `• Perangkat: <b>${htmlEsc(label)}</b>${device ? ` (${htmlEsc(device)})` : ''}`,
           `• Android: ${htmlEsc(androidVersion || '?')}${sdkInt ? ` (SDK ${sdkInt})` : ''}`,
           `• Aplikasi: v${htmlEsc(appVersion || '?')}${versionCode ? ` (${versionCode})` : ''}`,
-          `• Bahasa / Negara: ${htmlEsc(locale || '-')} / ${htmlEsc(country || '-')}`,
+          `• IP: <code>${htmlEsc(ip || '-')}</code>`,
+          `• Lokasi / Bahasa: ${htmlEsc(locStr)} / ${htmlEsc(locale || '-')}`,
           screen ? `• Layar: ${htmlEsc(screen)}` : '',
           `• ID: <code>${htmlEsc(shortId)}</code> · ${htmlEsc(formatWibTime(nowIso))}`,
         ].filter(Boolean).join('\n');
@@ -1835,7 +1962,7 @@ app.post('/api/device-register', async (req, res) => {
           `• Perangkat: <b>${htmlEsc(label)}</b>`,
           `• Versi: ${prevAppVersion ? `v${htmlEsc(prevAppVersion)} → ` : ''}<b>v${htmlEsc(appVersion || '?')}</b>${versionCode ? ` (${versionCode})` : ''}`,
           `• Android: ${htmlEsc(androidVersion || '?')}${sdkInt ? ` (SDK ${sdkInt})` : ''}`,
-          `• Negara: ${htmlEsc(country || '-')}${totalDevices !== null ? ` · Total device: ${totalDevices}` : ''}`,
+          `• IP: <code>${htmlEsc(ip || '-')}</code> · ${htmlEsc(locStr)}${totalDevices !== null ? ` · Total: ${totalDevices}` : ''}`,
           `• ID: <code>${htmlEsc(shortId)}</code> · ${htmlEsc(formatWibTime(nowIso))}`,
         ].join('\n');
       }
@@ -1915,7 +2042,7 @@ app.get('/api/admin/devices', async (req, res) => {
       },
       {
         sql: `SELECT install_id, manufacturer, brand, model, device, android_version, sdk_int,
-          app_version, version_code, locale, screen, country, first_seen, last_seen, launches
+          app_version, version_code, locale, screen, country, city, ip, first_seen, last_seen, launches
         FROM android_devices ORDER BY last_seen DESC LIMIT ?`,
         args: [limit],
       },
@@ -1936,19 +2063,22 @@ app.get('/api/admin/devices', async (req, res) => {
     };
 
     if (String((req.query && req.query.view) || '').toLowerCase() === 'html') {
-      const rowsHtml = devices.map((d, i) => `<tr>
+      const rowsHtml = devices.map((d, i) => {
+        const loc = [d.city, d.country].filter(Boolean).join(', ') || '-';
+        return `<tr>
         <td>${i + 1}</td>
-        <td><b>${htmlEsc(formatDeviceLabel(d.manufacturer, d.brand, d.model))}</b><div class="sub">${htmlEsc(d.install_id.slice(0, 8))} · ${htmlEsc(d.device || '-')}</div></td>
+        <td><b>${htmlEsc(formatDeviceLabel(d.manufacturer, d.brand, d.model))}</b><div class="sub">${htmlEsc(String(d.install_id || '').slice(0, 12))} · ${htmlEsc(d.device || '-')}</div></td>
         <td>Android ${htmlEsc(d.android_version || '?')} <span class="sub">(SDK ${Number(d.sdk_int || 0)})</span></td>
         <td>v${htmlEsc(d.app_version || '?')} <span class="sub">(${Number(d.version_code || 0)})</span></td>
-        <td>${htmlEsc(d.country || '-')} / ${htmlEsc(d.locale || '-')}</td>
+        <td><code>${htmlEsc(d.ip || '-')}</code><div class="sub">${htmlEsc(loc)} · ${htmlEsc(d.locale || '-')}</div></td>
         <td>${Number(d.launches || 1)}×</td>
         <td>${htmlEsc(formatWibTime(d.first_seen))}</td>
         <td>${htmlEsc(formatWibTime(d.last_seen))}</td>
-      </tr>`).join('');
+      </tr>`;
+      }).join('');
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bre Music · Android Devices</title>
-<style>body{margin:0;padding:20px;background:#0e0e0e;color:#f3f3f3;font-family:system-ui,-apple-system,Segoe UI,sans-serif}h1{margin:0 0 16px;font-size:22px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}.card{background:#181818;border:1px solid #2a2a2a;border-radius:12px;padding:14px}.card b{display:block;font-size:24px;color:#1ed760}.card span{font-size:12px;color:#aaa}.wrap{overflow-x:auto;background:#161616;border:1px solid #2a2a2a;border-radius:12px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #242424}th{color:#aaa;font-weight:600;background:#1b1b1b}.sub{font-size:11px;color:#999}</style>
+<style>body{margin:0;padding:20px;background:#0e0e0e;color:#f3f3f3;font-family:system-ui,-apple-system,Segoe UI,sans-serif}h1{margin:0 0 16px;font-size:22px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px}.card{background:#181818;border:1px solid #2a2a2a;border-radius:12px;padding:14px}.card b{display:block;font-size:24px;color:#1ed760}.card span{font-size:12px;color:#aaa}.wrap{overflow-x:auto;background:#161616;border:1px solid #2a2a2a;border-radius:12px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #242424}th{color:#aaa;font-weight:600;background:#1b1b1b}.sub{font-size:11px;color:#999}code{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#9be7b5}</style>
 </head><body><h1>Bre Music · Perangkat Android</h1>
 <div class="cards">
   <div class="card"><b>${payload.summary.totalDevices}</b><span>Total Device Unik</span></div>
@@ -1956,7 +2086,7 @@ app.get('/api/admin/devices', async (req, res) => {
   <div class="card"><b>${payload.summary.active7d}</b><span>Aktif 7 Hari</span></div>
   <div class="card"><b>${payload.summary.totalLaunches}</b><span>Total Kunjungan</span></div>
 </div>
-<div class="wrap"><table><thead><tr><th>#</th><th>Perangkat</th><th>Android</th><th>Versi APK</th><th>Wilayah</th><th>Buka</th><th>Install</th><th>Terakhir Aktif</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="8">Belum ada perangkat tercatat.</td></tr>'}</tbody></table></div></body></html>`);
+<div class="wrap"><table><thead><tr><th>#</th><th>Perangkat</th><th>Android</th><th>Versi APK</th><th>IP &amp; Lokasi</th><th>Buka</th><th>Install</th><th>Terakhir Aktif</th></tr></thead><tbody>${rowsHtml || '<tr><td colspan="8">Belum ada perangkat tercatat.</td></tr>'}</tbody></table></div></body></html>`);
     }
 
     res.json(payload);

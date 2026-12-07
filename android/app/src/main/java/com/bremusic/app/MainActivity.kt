@@ -9,6 +9,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.audiofx.BassBoost
@@ -54,6 +56,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import kotlin.concurrent.thread
@@ -90,7 +93,7 @@ class MainActivity : AppCompatActivity() {
         pendingInstallApk = null
         if (apk != null && apk.exists()) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) {
-                launchApkInstaller(apk)
+                installApkFile(apk)
             } else {
                 Toast.makeText(this, "Izin pemasangan aplikasi belum diaktifkan", Toast.LENGTH_LONG).show()
             }
@@ -254,17 +257,57 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val sb = StringBuilder(digest.size * 2)
+        for (b in digest) sb.append(String.format(Locale.US, "%02x", b))
+        return sb.toString()
+    }
+
+    /**
+     * Deterministic per-device ID derived from Settings.Secure.ANDROID_ID (SHA-256 hashed).
+     * Survives Clear Cache, Clear Storage/Data, and Reinstall (with the same signing key)
+     * without requiring any sensitive runtime permissions.
+     */
+    @SuppressLint("HardwareIds")
+    private fun resolveDeviceIds(prefs: SharedPreferences): Pair<String, String> {
+        val savedId = prefs.getString("install_id", null).orEmpty()
+        var legacyId = prefs.getString("legacy_install_id", null).orEmpty()
+
+        val rawAndroidId = try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID).orEmpty().trim()
+        } catch (_: Exception) {
+            ""
+        }
+        val validAndroidId = rawAndroidId.length >= 8 && !rawAndroidId.equals("9774d56d682e549c", ignoreCase = true)
+
+        if (validAndroidId) {
+            val persistentId = "aid_" + sha256Hex("bre-music-v1:$rawAndroidId".toByteArray(Charsets.UTF_8)).take(32)
+            if (savedId.isNotBlank() && savedId != persistentId && legacyId.isBlank()) {
+                legacyId = savedId
+                prefs.edit()
+                    .putString("install_id", persistentId)
+                    .putString("legacy_install_id", legacyId)
+                    .apply()
+            } else if (savedId != persistentId) {
+                prefs.edit().putString("install_id", persistentId).apply()
+            }
+            return Pair(persistentId, legacyId)
+        }
+
+        if (savedId.isNotBlank()) return Pair(savedId, legacyId)
+        val fallbackUuid = UUID.randomUUID().toString()
+        prefs.edit().putString("install_id", fallbackUuid).apply()
+        return Pair(fallbackUuid, "")
+    }
+
     private fun registerAndroidDevice() {
         if (deviceRegBusy) return
         val base = BuildConfig.BASE_URL.trim().trimEnd('/')
         if (base.isBlank()) return
 
         val prefs = getSharedPreferences("bre_device_prefs", Context.MODE_PRIVATE)
-        var installId = prefs.getString("install_id", null).orEmpty()
-        if (installId.isBlank()) {
-            installId = UUID.randomUUID().toString()
-            prefs.edit().putString("install_id", installId).apply()
-        }
+        val (installId, legacyInstallId) = resolveDeviceIds(prefs)
 
         val currentVer = "${BuildConfig.VERSION_NAME}#${BuildConfig.VERSION_CODE}"
         val registeredVer = prefs.getString("registered_version", "").orEmpty()
@@ -275,6 +318,7 @@ class MainActivity : AppCompatActivity() {
         val event = when {
             registeredVer.isBlank() -> "install"
             registeredVer != currentVer -> "update"
+            legacyInstallId.isNotBlank() -> "update"
             now - lastHeartbeat >= dayMs -> "heartbeat"
             else -> return
         }
@@ -282,6 +326,7 @@ class MainActivity : AppCompatActivity() {
         val dm = resources.displayMetrics
         val payload = JSONObject().apply {
             put("installId", installId)
+            if (legacyInstallId.isNotBlank()) put("legacyInstallId", legacyInstallId)
             put("event", event)
             put("manufacturer", Build.MANUFACTURER.orEmpty())
             put("brand", Build.BRAND.orEmpty())
@@ -315,6 +360,7 @@ class MainActivity : AppCompatActivity() {
                     prefs.edit()
                         .putString("registered_version", currentVer)
                         .putLong("last_heartbeat_ms", System.currentTimeMillis())
+                        .remove("legacy_install_id")
                         .apply()
                 }
             } catch (_: Exception) {
@@ -569,6 +615,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun extractSignatureDigests(pkgInfo: PackageInfo?): Set<String> {
+        if (pkgInfo == null) return emptySet()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si = pkgInfo.signingInfo ?: return emptySet()
+            val arr = if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            arr?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        } else {
+            @Suppress("DEPRECATION")
+            pkgInfo.signatures?.map { sha256Hex(it.toByteArray()) }?.toSet().orEmpty()
+        }
+    }
+
+    private fun hasMatchingApkSignature(apkFile: File): Boolean? {
+        return try {
+            val installedInfo: PackageInfo?
+            val archiveInfo: PackageInfo?
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                installedInfo = packageManager.getPackageInfo(packageName, flags)
+                archiveInfo = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                @Suppress("DEPRECATION")
+                installedInfo = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                @Suppress("DEPRECATION")
+                archiveInfo = packageManager.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                @Suppress("DEPRECATION")
+                installedInfo = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                @Suppress("DEPRECATION")
+                archiveInfo = packageManager.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.GET_SIGNATURES)
+            }
+            val curSigs = extractSignatureDigests(installedInfo)
+            val newSigs = extractSignatureDigests(archiveInfo)
+            if (curSigs.isEmpty() || newSigs.isEmpty()) null
+            else curSigs.intersect(newSigs).isNotEmpty()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun installApkFile(apkFile: File) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingInstallApk = apkFile
@@ -583,6 +669,29 @@ class MainActivity : AppCompatActivity() {
                     installPermissionLauncher.launch(intent)
                 }
                 .setNegativeButton("Batal") { _, _ -> pendingInstallApk = null }
+                .show()
+            return
+        }
+        if (hasMatchingApkSignature(apkFile) == false) {
+            AlertDialog.Builder(this)
+                .setTitle("Tanda Tangan APK Berbeda")
+                .setMessage(
+                    "Versi lama yang terpasang memiliki sertifikat tanda tangan berbeda (misalnya dari build Debug lama), sehingga Android tidak dapat menimpanya langsung.\n\n" +
+                    "Silakan hapus versi lama 1 kali ini saja, lalu pasang APK baru dari GitHub Releases. Update berikutnya dengan sertifikat yang sama akan langsung menimpa otomatis tanpa perlu hapus aplikasi."
+                )
+                .setPositiveButton("Buka Info Aplikasi") { _, _ ->
+                    try {
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                        startActivity(intent)
+                    } catch (_: Exception) {}
+                }
+                .setNeutralButton("Tetap Coba Pasang") { _, _ ->
+                    launchApkInstaller(apkFile)
+                }
+                .setNegativeButton("Tutup", null)
                 .show()
             return
         }

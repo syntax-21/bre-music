@@ -57,14 +57,14 @@
 - **Custom Cover & Share Playlist Link:** ganti sampul playlist lokal dari galeri dan bagikan playlist via tautan `#/sharepl/...` agar teman bisa langsung pratinjau, putar, & simpan dalam 1 tap.
 - **Bre Wrapped (Kartu Statistik):** buat & unduh/bagikan kartu visual `1080×1350` PNG berisi total putar, total menit, Top 5 Artis, dan Top 5 Lagu dari **Library → Stats**.
 
-### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.1.0`)
+### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.0.0`)
 - **Tema Gelap & Terang Menyeluruh:** sinkron penuh antara halaman utama, *Now Playing*, *miniplayer*, *Driving Mode*, jendela PiP, *splash screen*, hingga warna *status bar* & *navigation bar* Android native (`BreAndroid.setTheme`).
 - **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, **Pull-to-Refresh** di bagian atas halaman, dan anti pinch-zoom agar layar tetap stabil.
 - **Kontrol Lock Screen & Headset/TWS:** `MediaSessionCompat` + `MediaStyle` Notification lengkap dengan cover album & tombol Previous / Play-Pause / Next / Tutup.
 - **Auto-Pause Saat Headset / TWS Terputus:** otomatis mem-pause musik (`ACTION_AUDIO_BECOMING_NOISY`) saat kabel headset dicabut atau Bluetooth TWS terputus.
 - **Home Screen Widget Android:** widget pemutar mini langsung di layar utama HP Android (cover, judul, artis, Previous / Play-Pause / Next).
 - **In-App Update & Auto-Download APK dari GitHub:** aplikasi otomatis mengecek **GitHub Releases** saat dibuka (dan punya tombol manual **Update** di Koleksi & menu `⋮`). Jika ada versi lebih baru, pengguna cukup klik **Unduh & Pasang** → APK otomatis diunduh dengan progress bar langsung di dalam aplikasi dan membuka installer Android.
-- **Pencatatan Device Android (Turso + Telegram):** otomatis mencatat perangkat saat install pertama, update versi APK, dan *heartbeat* 24 jam (menggunakan UUID `install_id` lokal tanpa izin sensitif) ke database **Turso** + mengirim notifikasi real-time ke **Telegram** hanya untuk install baru dan update versi, lengkap dengan dashboard rekap admin.
+- **Pencatatan Device Android (Turso + Telegram):** otomatis mencatat perangkat saat install pertama, update versi APK, dan *heartbeat* 24 jam (menggunakan hash `ANDROID_ID` permanen yang tahan Hapus Storage/Cache, ditambah alamat IP & kota/negara dari header server) ke database **Turso** + mengirim notifikasi real-time ke **Telegram** hanya untuk install baru dan update versi, lengkap dengan dashboard rekap admin.
 - **Install PWA 1-Tap** (`beforeinstallprompt`, 0 peringatan Play Protect).
 
 ---
@@ -206,7 +206,7 @@ bre-music/
 │   ├── build.gradle.kts                     # Konfigurasi Gradle proyek
 │   ├── settings.gradle.kts                  # Pengaturan modul & repositori
 │   └── app/
-│       ├── build.gradle.kts                 # Config APK (v1.1.0, minSdk 24, targetSdk 35, Auto-Update)
+│       ├── build.gradle.kts                 # Config APK (v1.0.0, minSdk 24, targetSdk 35, Auto-Update)
 │       └── src/main/
 │           ├── AndroidManifest.xml          # Izin, FileProvider, Foreground Service & Home Widget
 │           ├── java/com/bremusic/app/
