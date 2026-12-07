@@ -89,6 +89,15 @@ jobs:
           path: android/app/build/outputs/apk/release/BreMusic-${{ steps.ver.outputs.tag }}-release.apk
           retention-days: 30
 
+      - name: Cache Debug Keystore (Fallback)
+        if: steps.signing.outputs.signed != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+          restore-keys: |
+            android-debug-keystore-
+
       - name: Build Debug APK (Fallback)
         if: steps.signing.outputs.signed != 'true'
         working-directory: android
