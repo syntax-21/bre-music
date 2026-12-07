@@ -27,6 +27,7 @@ jobs:
           node --check server.js
           node --check api/index.js
           node --check public/app.js
+          find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
 
       - name: Validate JSON config
         run: |
