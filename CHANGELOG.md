@@ -1,7 +1,9 @@
-# Changelog Bre Music
+# Changelog
 
 ## v1.0.0
-- Rilis stabil v1.0.0 Bre Music Web, PWA & Android APK.
-- Katalog YouTube Music, 48 bahasa (termasuk Basa Jawa & Basa Sunda), lirik sinkron terverifikasi + pencarian manual.
-- Pemutar offline + ID3 cover, import Spotify, Equalizer, Crossfade, A–B Loop, Driving Mode, tema Gelap/Terang, Home Widget & In-App Update.
-- Pencatatan perangkat Android permanen (Turso + Telegram + IP & lokasi).
+Rilis Bre Music .
+
+- Streaming musik dari katalog YouTube Music tanpa akun.
+- Lirik sinkron, terjemahan lirik, dan dukungan 48 bahasa.
+- Pemutar audio offline (MP3/M4A/WAV/OGG/FLAC) dan impor playlist Spotify/YouTube.
+- Tema gelap & terang, Equalizer, Crossfade, A–B Loop, Driving Mode, dan Widget Android.
