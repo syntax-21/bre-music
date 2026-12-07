@@ -5,6 +5,7 @@ const NAV = [
   { id: 'home', label: 'Home', icon: 'i-home-o', iconActive: 'i-home', hash: '#/home' },
   { id: 'search', label: 'Search', icon: 'i-search', iconActive: 'i-search', hash: '#/search' },
   { id: 'charts', label: 'Charts', icon: 'i-chart', iconActive: 'i-chart', hash: '#/charts' },
+  { id: 'podcasts', label: 'Podcasts', icon: 'i-mic', iconActive: 'i-mic', hash: '#/podcasts' },
   { id: 'library', label: 'Your Library', icon: 'i-library', iconActive: 'i-library', hash: '#/library' },
 ];
 function openSearchWithFocus() {
@@ -44,7 +45,7 @@ function renderNav() {
   const navBtn = (n) => `<button type="button" class="nav-item" data-id="${n.id}" data-ic="${n.icon}" data-ica="${n.iconActive}" data-hash="${n.hash}"><svg class="ic"><use href="#${n.icon}"/></svg><span>${esc(t('nav_' + n.id))}</span></button>`;
   const html = NAV.map(navBtn).join('');
   // desktop sidebar: only Home + Search + Charts (Spotify layout); library lives in its own box
-  $('#nav-desktop').innerHTML = NAV.filter((n) => ['home', 'search', 'charts'].includes(n.id)).map(navBtn).join('');
+  $('#nav-desktop').innerHTML = NAV.filter((n) => ['home', 'search', 'charts', 'podcasts'].includes(n.id)).map(navBtn).join('');
   $('#nav-mobile').innerHTML = html;
   $$('#nav-desktop .nav-item, #nav-mobile .nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -100,7 +101,7 @@ function collectLibraryRows() {
     name: it.title || '', _order: Library.saved.length - i,
     html: `<button class="lib-row ${it.type === 'artist' ? 'round' : ''}" data-item='${esc(JSON.stringify(it))}'>
       ${coverHTML(it.thumbnail, 'lib')}
-      <span class="lr-meta"><span class="lr-t">${esc(it.title)}</span><br><span class="lr-s">${esc(it.type === 'artist' ? t('artist') : it.type === 'album' ? t('album') : t('playlist'))}</span></span>
+      <span class="lr-meta"><span class="lr-t">${esc(it.title)}</span><br><span class="lr-s">${esc(it.type === 'artist' ? t('artist') : it.type === 'album' ? t('album') : it.type === 'podcast' ? t('podcast') : t('playlist'))}</span></span>
     </button>`,
   }));
   return rows;
@@ -169,11 +170,12 @@ async function route() {
     if (parts[0] === '' || parts[0] === 'home') { setActiveNav('home'); await viewHome(view, isStale); }
     else if (parts[0] === 'search') { setActiveNav('search'); await viewSearch(view, decodeURIComponent(parts[1] || ''), params.get('filter'), isStale); }
     else if (parts[0] === 'charts') { setActiveNav('charts'); await viewCharts(view, isStale); }
+    else if (parts[0] === 'podcasts') { setActiveNav('podcasts'); await viewPodcasts(view, isStale); }
     else if (parts[0] === 'stats') { setActiveNav('library'); viewStats(view); }
     else if (parts[0] === 'moods') { setActiveNav('moods'); await viewMoods(view, isStale); }
     else if (parts[0] === 'library') { setActiveNav('library'); await viewLibrary(view, parts[1] || 'playlists', isStale); }
-    else if (parts[0] === 'album' || parts[0] === 'playlist' || parts[0] === 'artist' || parts[0] === 'browse') {
-      setActiveNav('');
+    else if (parts[0] === 'album' || parts[0] === 'playlist' || parts[0] === 'artist' || parts[0] === 'browse' || parts[0] === 'podcast') {
+      setActiveNav(parts[0] === 'podcast' ? 'podcasts' : '');
       await viewBrowse(view, parts[1], parts[0], params.get('params'), isStale);
     }
     else if (parts[0] === 'localpl') { setActiveNav('library'); viewLocalPlaylist(view, parts[1]); }

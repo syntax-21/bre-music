@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.1
+Perbaikan antrian playlist, pemutaran saat layar mati, notifikasi update, lirik Driving Mode, dan dukungan podcast.
+
+- Perbaikan: memutar lagu dari playlist buatan sendiri, Liked Songs, album, atau playlist YouTube kini memakai isi playlist itu sebagai antrian (bukan antrian radio). Shuffle juga hanya mengacak lagu di dalam playlist.
+- Perbaikan: mengubah autoplay atau melanjutkan antrian tersimpan tidak lagi mengganti/menghapus lagu playlist; antrian playlist panjang (>80 lagu) tersimpan dengan posisi yang benar.
+- Perbaikan: lagu tidak lagi terjeda sesaat saat layar HP dimatikan atau dinyalakan (WebView tetap aktif, kunci Wi-Fi saat layar mati, dan pemulihan pemutaran lebih cepat).
+- Fitur: notifikasi update di Android saat rilis baru tersedia, diperiksa saat aplikasi dibuka dan berkala di latar belakang.
+- Fitur: Driving Mode menampilkan lirik (baris sebelumnya, sekarang, berikutnya, plus terjemahan jika aktif).
+- Fitur: Podcast ala Spotify — menu Podcast (jelajah per topik), filter pencarian Podcast & Episode, halaman acara dengan daftar episode, simpan acara ke Koleksi, tombol mundur 15 detik / maju 30 detik, lanjut dari posisi terakhir, dan pengaturan kecepatan. Episode tidak memakai radio musik maupun pencarian lirik.
+
 ## v1.0.0
 Rilis Bre Music .
 

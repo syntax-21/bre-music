@@ -467,7 +467,30 @@ html[data-theme="light"] #driving-mode { background: #f5f5f5; color: #121212; }
 }
 html[data-theme="light"] .dm-badge { color: var(--accent); }
 .dm-badge .ic { width: 20px; height: 20px; }
-.dm-center { text-align: center; padding: 12px; }
+.dm-center { text-align: center; padding: 12px; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+.dm-lyrics { margin-top: clamp(14px, 3.5vh, 30px); min-height: 0; display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.6vh, 14px); overflow: hidden; }
+.dm-lyrics .dm-ly { max-width: 100%; line-height: 1.25; overflow-wrap: anywhere; color: #8a8a8a; font-weight: 700; font-size: clamp(14px, 3.8vw, 19px); opacity: 0.75; }
+.dm-lyrics .dm-ly.cur { color: #fff; opacity: 1; font-weight: 900; font-size: clamp(22px, 6.2vw, 34px); letter-spacing: -0.02em; animation: dmLyIn 0.28s var(--ease, ease) both; }
+.dm-lyrics .dm-ly-tr { color: var(--accent-bright); font-weight: 700; font-size: clamp(14px, 3.8vw, 19px); }
+.dm-lyrics .dm-ly-empty { color: #8a8a8a; font-size: 15px; font-weight: 600; }
+.dm-lyrics.plain { align-items: stretch; overflow-y: auto; max-height: 36vh; text-align: center; -webkit-overflow-scrolling: touch; }
+.dm-lyrics.plain .dm-ly { color: #d6d6d6; opacity: 1; font-size: clamp(16px, 4.4vw, 22px); white-space: pre-line; }
+html[data-theme="light"] .dm-lyrics .dm-ly { color: #6b6b6b; }
+html[data-theme="light"] .dm-lyrics .dm-ly.cur { color: #121212; }
+html[data-theme="light"] .dm-lyrics .dm-ly-tr { color: var(--accent); }
+html[data-theme="light"] .dm-lyrics.plain .dm-ly { color: #333; }
+@keyframes dmLyIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (max-height: 520px) {
+  #dm-title { font-size: clamp(20px, 5vh, 28px); }
+  #dm-artist { margin-top: 4px; font-size: 14px; }
+  .dm-center { padding: 4px; }
+  .dm-btn { width: 56px; height: 56px; }
+  .dm-btn.dm-play { width: 72px; height: 72px; }
+  .dm-controls { gap: 16px; }
+  .dm-lyrics .dm-ly.cur { font-size: clamp(18px, 5vh, 26px); }
+  .dm-lyrics .dm-ly { font-size: 13px; }
+  .dm-lyrics.plain { max-height: 30vh; }
+}
 #dm-title { font-size: clamp(26px, 7vw, 40px); font-weight: 900; line-height: 1.15; letter-spacing: -0.03em; }
 #dm-artist { margin-top: 10px; font-size: clamp(16px, 4.5vw, 22px); color: #b3b3b3; font-weight: 600; }
 html[data-theme="light"] #dm-artist { color: var(--muted); }
@@ -976,6 +999,11 @@ body.np-open.has-player #nowplaying { margin-bottom: var(--player-h); }
 }
 .icon-btn .ic { width: 18px; height: 18px; }
 .icon-btn.sm .ic { width: 16px; height: 16px; }
+/* Podcast mode: -15s / +30s skip buttons replace shuffle / repeat */
+.pod-only { display: none; }
+body.podcast-mode .pod-only { display: inline-flex; }
+body.podcast-mode #np-shuffle, body.podcast-mode #np-repeat { display: none; }
+.pod-only .ic { width: 28px; height: 28px; }
 .icon-btn:hover { color: var(--text); transform: scale(1.08); }
 .icon-btn.liked { color: var(--accent-bright); }
 #mini-shuffle.on, #mini-repeat.on, #np-shuffle.on, #np-repeat.on, #np-sleep.on { color: var(--accent-bright); }

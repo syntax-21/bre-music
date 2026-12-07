@@ -9,5 +9,9 @@
     <string name="notif_title">Bre Music</string>
     <string name="notif_text">Pemutar aktif di latar belakang</string>
     <string name="notif_stop">Tutup</string>
+    <string name="update_channel_name">Pembaruan Aplikasi</string>
+    <string name="update_channel_desc">Memberi tahu saat versi Bre Music terbaru tersedia</string>
+    <string name="update_notif_title">Pembaruan Bre Music tersedia</string>
+    <string name="update_notif_text">Versi v%1$s tersedia (saat ini v%2$s). Ketuk untuk memperbarui.</string>
     <string name="widget_idle">Ketuk untuk membuka Bre Music</string>
 </resources>

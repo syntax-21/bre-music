@@ -14,7 +14,7 @@ const icon = (id, cls = 'ic') => `<svg class="${cls}"><use href="#${id}"/></svg>
 
 const api = async (path) => {
   let url = path;
-  if (/^\/api\/(home|charts|moods|search|suggest|browse|related|next)(\?|$)/.test(url) && !/[?&]hl=/.test(url)) {
+  if (/^\/api\/(home|charts|moods|search|suggest|browse|related|next|podcasts)(\?|$)/.test(url) && !/[?&]hl=/.test(url)) {
     const hl = typeof currentLang === 'function' ? currentLang() : 'id';
     url += (url.includes('?') ? '&' : '?') + 'hl=' + encodeURIComponent(hl);
   }

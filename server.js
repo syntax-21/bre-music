@@ -157,6 +157,7 @@ function endpointInfo(nav) {
     if (id.startsWith('MPRE')) type = 'album';
     else if (id.startsWith('UC') || id.startsWith('MPLA')) type = 'artist';
     else if (id.startsWith('VL') || id.startsWith('PL') || id.startsWith('RDCLAK')) type = 'playlist';
+    else if (id.startsWith('MPSP')) type = 'podcast';
     return { browseId: id, browseType: type };
   }
   return {};
@@ -173,7 +174,7 @@ function parseTwoRow(r) {
     if (extra.browseId) info = { ...info, ...extra };
   }
   let type = 'song';
-  if (info.browseType === 'album' || info.browseType === 'playlist' || info.browseType === 'artist') type = info.browseType;
+  if (info.browseType === 'album' || info.browseType === 'playlist' || info.browseType === 'artist' || info.browseType === 'podcast') type = info.browseType;
   else if (info.videoId) type = 'song';
   else if (info.playlistId || info.watchPlaylist) type = 'playlist';
   const subRuns = runsInfo(r.subtitle);
@@ -239,7 +240,32 @@ function parseListItem(r) {
   // duration from fixed column
   const fixed = findFirst(r, 'musicResponsiveListItemFixedColumnRenderer');
   if (fixed) item.duration = normalizeDuration(text(fixed.text));
+  if (videoId && findFirst(r, 'musicVideoType') === 'MUSIC_VIDEO_TYPE_PODCAST_EPISODE') {
+    item.podcast = true;
+    // subtitle looks like "5 h lalu • Show name" — the show is the "artist"
+    const parts = subtitle.split(/\s*[\u2022\u00b7]\s*/).filter(Boolean);
+    if (parts.length > 1) item.artist = parts[parts.length - 1];
+  }
   return item;
+}
+
+/* Podcast episode row (YouTube Music "multi row" list item) */
+function parseMultiRow(r) {
+  const we = findFirst(r.onTap || {}, 'watchEndpoint') || findFirst(r.overlay || {}, 'watchEndpoint');
+  if (!we || !we.videoId) return null;
+  const pp = r.playbackProgress && r.playbackProgress.musicPlaybackProgressRenderer;
+  const duration = pp && pp.durationText ? text(pp.durationText).replace(/^[\s\u2022]+/, '').trim() : '';
+  return {
+    type: 'song',
+    podcast: true,
+    videoId: we.videoId,
+    playlistId: we.playlistId,
+    title: text(r.title),
+    subtitle: text(r.subtitle),
+    description: text(r.description).slice(0, 400),
+    thumbnail: thumbs(r.thumbnail),
+    duration,
+  };
 }
 
 function parseSections(contents) {
@@ -424,6 +450,8 @@ const SEARCH_PARAMS = {
   albums: 'EgWKAQIYAWoMEA4QChADEAQQCRAF',
   artists: 'EgWKAQIgAWoMEA4QChADEAQQCRAF',
   playlists: 'EgeKAQQoAEABagwQDhAKEAMQBBAJEAU=',
+  podcasts: 'EgWKAQJQAWoMEA4QChADEAQQCRAF',
+  episodes: 'EgWKAQJIAWoMEA4QChADEAQQCRAF',
 };
 
 app.get('/api/search', async (req, res) => {
@@ -589,6 +617,28 @@ async function browsePage(rawId, params, hl = 'id') {
       if (!header.thumbnail) header.thumbnail = thumbs(hResp);
     }
 
+    // podcast show page: episodes are "multi row" items (first page + one continuation page)
+    let podcast = false;
+    let episodes = [];
+    if (/^MPSP/.test(id)) {
+      episodes = findAll(d, 'musicMultiRowListItemRenderer').map(parseMultiRow).filter(Boolean);
+      if (episodes.length) {
+        podcast = true;
+        try {
+          const shelf0 = findAll(d, 'musicShelfRenderer')[0];
+          const nc = shelf0 && Array.isArray(shelf0.continuations) && shelf0.continuations[0] && shelf0.continuations[0].nextContinuationData;
+          const tok = (nc && nc.continuation) || continuationToken(d);
+          if (tok) {
+            const more = await yt('browse', { continuation: tok }, '', hl);
+            const seen = new Set(episodes.map((e) => e.videoId));
+            for (const e of findAll(more, 'musicMultiRowListItemRenderer').map(parseMultiRow).filter(Boolean)) {
+              if (!seen.has(e.videoId)) { seen.add(e.videoId); episodes.push(e); }
+            }
+          }
+        } catch {}
+      }
+    }
+
     // shuffle/radio playlist ids
     let playlistId = null;
     const wpe = findFirst(d, 'watchPlaylistEndpoint');
@@ -605,6 +655,8 @@ async function browsePage(rawId, params, hl = 'id') {
         tracks = items;
       }
     }
+
+    if (podcast) tracks = episodes;
 
     // other sections (carousels: related albums, artist albums etc.)
     let sections = [];
@@ -635,8 +687,48 @@ async function browsePage(rawId, params, hl = 'id') {
       }
     }
 
-  return { header, tracks, sections, playlistId };
+  return { header, tracks, sections, playlistId, podcast };
 }
+
+/* Podcast discovery: curated searches (YouTube Music has no public podcast home feed) */
+const PODCAST_TOPICS = {
+  id: [
+    ['Populer', 'podcast indonesia'], ['Komedi', 'podcast komedi'], ['Berita & Politik', 'podcast berita politik'],
+    ['Religi', 'podcast religi'], ['Bisnis & Karier', 'podcast bisnis'], ['Horor & Misteri', 'podcast horor misteri'],
+    ['Edukasi', 'podcast edukasi'], ['Kesehatan', 'podcast kesehatan mental'],
+  ],
+  en: [
+    ['Popular', 'top podcasts'], ['Comedy', 'comedy podcast'], ['News & Politics', 'news politics podcast'],
+    ['True Crime', 'true crime podcast'], ['Business', 'business podcast'], ['Education', 'education podcast'],
+    ['Health & Wellness', 'health wellness podcast'], ['Technology', 'technology podcast'],
+  ],
+};
+app.get('/api/podcasts', async (req, res) => {
+  try {
+    const hl = sanitizeLang(req.query.hl, 'id');
+    const topics = PODCAST_TOPICS[hl.split('-')[0]] || PODCAST_TOPICS.en;
+    const data = await cached(`podcasts_${hl}`, 30 * 60 * 1000, async () => {
+      const out = await Promise.all(topics.map(async ([title, q]) => {
+        try {
+          const d = await yt('search', { query: q, params: SEARCH_PARAMS.podcasts }, '', hl);
+          const seen = new Set();
+          const items = [];
+          for (const r of findAll(d, 'musicResponsiveListItemRenderer')) {
+            const it = parseListItem(r);
+            if (it.type !== 'podcast' || !it.browseId || seen.has(it.browseId)) continue;
+            seen.add(it.browseId);
+            items.push(it);
+          }
+          return items.length ? { title, items: items.slice(0, 16) } : null;
+        } catch { return null; }
+      }));
+      return out.filter(Boolean);
+    });
+    res.json({ sections: data });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
 
 app.get('/api/browse', async (req, res) => {
   try {

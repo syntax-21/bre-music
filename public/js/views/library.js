@@ -111,7 +111,7 @@ async function viewLibrary(view, tab, isStale = () => false) {
   }
   view.innerHTML = `<div class="page-title">${esc(t('your_library'))}</div>
     <div class="chip-row">${tabs.map(([id, l]) => `<button class="chip ${tab === id ? 'active' : ''}" onclick="location.hash='#/library/${id}'">${esc(l)}</button>`).join('')}</div>${body}`;
-  bindItems(view);
+  bindItems(view, tab === 'favorites' && Library.favorites.length ? { queue: [...Library.favorites], name: 'Liked Songs' } : undefined);
   const addOff = $('#btn-add-offline', view);
   if (addOff) addOff.addEventListener('click', pickOfflineAudioFiles);
   if (offlineTracks.length) {
@@ -248,7 +248,7 @@ function viewLocalPlaylist(view, pid) {
   });
   view.innerHTML = head +
     (rows ? trackHeadHTML() + `<div class="track-list">${rows}</div>` : emptyHTML(esc(t('playlist_empty_title')), esc(t('playlist_empty_sub')), { label: esc(t('find_songs')), go: '#/search', ic: 'i-note' }));
-  bindItems(view);
+  bindItems(view, { queue: [...pl.tracks], name: pl.name });
   $$('.btn-rm', view).forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
     Library.removeFromPlaylist(pid, b.dataset.vid);
@@ -402,7 +402,7 @@ function viewSharedPlaylist(view, encoded) {
       `<button class="pill-btn" id="shpl-save">${icon('i-plus')}<span>${esc(t('save_to_playlist'))}</span></button>`,
   });
   view.innerHTML = head + trackHeadHTML() + `<div class="track-list">${tracks.map((s, i) => trackRowHTML({ ...s, subtitle: s.artist, tn: i + 1 })).join('')}</div>`;
-  bindItems(view);
+  bindItems(view, { queue: [...tracks], name });
   $('#shpl-play').addEventListener('click', () => playSong(tracks[0], [...tracks], 0, name));
   $('#shpl-save').addEventListener('click', () => {
     const pl = Library.createPlaylist(name);

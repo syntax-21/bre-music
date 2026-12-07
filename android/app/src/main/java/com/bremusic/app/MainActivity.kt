@@ -144,6 +144,49 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Tells the web player the screen toggled so it can resume instantly if the stream hiccuped. */
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val state = when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> "off"
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> "on"
+                else -> return
+            }
+            if (!::webView.isInitialized) return
+            webView.evaluateJavascript(
+                "window.__breScreenChange && window.__breScreenChange(${JSONObject.quote(state)});",
+                null
+            )
+        }
+    }
+
+    private fun registerScreenReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            registerReceiver(screenReceiver, filter)
+        }
+    }
+
+    private fun handleUpdateIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false) == true) {
+            intent.removeExtra(UpdateNotifier.EXTRA_OPEN_UPDATE)
+            checkForUpdates(manual = true)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUpdateIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -157,11 +200,17 @@ class MainActivity : AppCompatActivity() {
 
         setupEdgeToEdge()
         registerServiceReceiver()
+        registerScreenReceiver()
         initAudioEffects()
         setupWebView()
         setupBackNavigation()
         requestNotificationPermissionIfNeeded()
-        checkForUpdates(manual = false)
+        UpdateNotifier.schedule(this)
+        if (intent?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false) == true) {
+            handleUpdateIntent(intent)
+        } else {
+            checkForUpdates(manual = false)
+        }
         registerAndroidDevice()
 
         retryButton.setOnClickListener {
@@ -455,6 +504,8 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 if (latestTag.isNotEmpty() && isNewerVersion(latestTag, BuildConfig.VERSION_NAME)) {
+                    // Also leave a system notification so the update is not missed if the dialog is dismissed.
+                    UpdateNotifier.notifyUpdate(this@MainActivity, latestTag, releaseNotes)
                     runOnUiThread {
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         val msg = buildString {
@@ -478,6 +529,7 @@ class MainActivity : AppCompatActivity() {
                             .show()
                     }
                 } else if (manual) {
+                    UpdateNotifier.clearIfCurrent(this@MainActivity, latestTag)
                     runOnUiThread {
                         Toast.makeText(this, "Bre Music sudah versi terbaru (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
                     }
@@ -1165,6 +1217,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         try { unregisterReceiver(serviceReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
         releaseAudioEffects()
         if (isFinishing) {
             MusicPlaybackService.stop(this)

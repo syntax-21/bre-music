@@ -1,7 +1,7 @@
 /* Bre Music — Search view, suggestions, recent searches & search/related renderers */
 
 /* ---- Search ---- */
-const SEARCH_TYPE_KEY = { song: 'songs', video: 'videos', album: 'albums', artist: 'artists', playlist: 'playlists', browse: 'more' };
+const SEARCH_TYPE_KEY = { song: 'songs', video: 'videos', album: 'albums', artist: 'artists', playlist: 'playlists', podcast: 'podcasts', browse: 'more' };
 function pushRecentSearch(q) {
   q = String(q || '').trim();
   if (!q) return;
@@ -13,7 +13,7 @@ function removeRecentSearch(q) {
 }
 function isSearchCard(it) {
   const t = it.type || it.browseType;
-  return t === 'album' || t === 'playlist' || t === 'artist' || t === 'browse' || (!!it.browseId && !it.videoId);
+  return t === 'album' || t === 'playlist' || t === 'artist' || t === 'podcast' || t === 'browse' || (!!it.browseId && !it.videoId);
 }
 function moodCardHTML(c, i) {
   const raw = String(c.color || '').trim();
@@ -39,7 +39,7 @@ function topResultHTML(it) {
     </div>
   </button>`;
 }
-function searchResultsHTML(sections) {
+function searchResultsHTML(sections, filter) {
   if (!sections || !sections.length) {
     return emptyHTML(esc(t('no_results')), esc(t('no_results_sub')), { ic: 'i-search' });
   }
@@ -57,20 +57,21 @@ function searchResultsHTML(sections) {
     const allRow = leftover.every((i) => !isSearchCard(i));
     if (allCard || allRow) {
       const rawTitle = sections[0].title;
-      const secTitle = (!rawTitle || /^results$/i.test(rawTitle)) ? (allRow ? t('songs') : t('more')) : rawTitle;
+      const secTitle = filter === 'episodes' ? t('episodes') : filter === 'podcasts' ? t('podcasts')
+        : (!rawTitle || /^results$/i.test(rawTitle)) ? (allRow ? t('songs') : t('more')) : rawTitle;
       html += allRow
         ? `<div class="shelf"><div class="shelf-title">${esc(secTitle)}</div><div class="track-list">${leftover.map((i) => trackRowHTML(i)).join('')}</div></div>`
         : `<div class="shelf"><div class="shelf-title">${esc(secTitle)}</div>${carouselHTML(leftover.map(cardHTML).join(''))}</div>`;
       return html;
     }
   }
-  const groups = { song: [], video: [], album: [], artist: [], playlist: [], browse: [] };
+  const groups = { song: [], video: [], album: [], artist: [], playlist: [], podcast: [], browse: [] };
   leftover.forEach((it) => {
     let type = it.type || (it.videoId ? 'song' : 'browse');
     if (!groups[type]) type = it.videoId ? 'song' : 'browse';
     groups[type].push(it);
   });
-  ['song', 'video', 'album', 'artist', 'playlist', 'browse'].forEach((type) => {
+  ['song', 'video', 'album', 'artist', 'playlist', 'podcast', 'browse'].forEach((type) => {
     const items = groups[type];
     if (!items.length) return;
     const title = esc(t(SEARCH_TYPE_KEY[type]));
@@ -204,7 +205,7 @@ function bindSearchChrome(view, q, filter) {
   if (clr) clr.addEventListener('click', () => { store.set('srec', []); viewSearch(view, '', filter); });
 }
 async function viewSearch(view, q = '', filter = null, isStale = () => false) {
-  const filters = ['all', 'songs', 'videos', 'albums', 'artists', 'playlists'];
+  const filters = ['all', 'songs', 'videos', 'albums', 'artists', 'playlists', 'podcasts', 'episodes'];
   const hist = !q ? Library.history.slice(0, 6) : [];
   view.innerHTML = `
     ${q ? '' : `<div class="page-title">${esc(t('nav_search'))}</div>`}
@@ -240,7 +241,7 @@ async function viewSearch(view, q = '', filter = null, isStale = () => false) {
     if (sug) sug.innerHTML = '';
     const res = $('#search-results');
     if (res) {
-      res.innerHTML = searchResultsHTML(d.sections || []);
+      res.innerHTML = searchResultsHTML(d.sections || [], filter);
       bindItems(res);
     }
   } catch (e) {

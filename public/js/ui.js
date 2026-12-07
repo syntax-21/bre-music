@@ -203,6 +203,7 @@ async function loadRelated(force = false) {
   if (!el) return;
   const song = Player.current;
   if (!song) { el.innerHTML = `<div class="loading-note">${esc(t('play_song_first'))}</div>`; return; }
+  if (song.podcast) { el.innerHTML = `<div class=\"loading-note\">${esc(t('podcast_no_related'))}</div>`; return; }
   if (Player._relatedLoaded && !force) return;
   Player._relatedLoaded = true;
   el.innerHTML = `<div class="loading-note">${esc(t('loading'))}</div>`;
@@ -314,6 +315,7 @@ function songFromItem(it) {
     artists: artists.length ? artists : undefined,
     artistBrowseId,
     thumbnail: it.thumbnail, duration: normalizeDuration(it.duration), playlistId: it.playlistId,
+    ...(it.podcast ? { podcast: true } : {}),
   });
 }
 const COVER_PH_DARK = 'data:image/svg+xml,' + encodeURIComponent(
@@ -335,7 +337,7 @@ function coverHTML(src, kind = '') {
 function cardHTML(it) {
   const cls = it.type === 'artist' ? 'card artist' : 'card';
   return `<div class="${cls}" data-item='${esc(JSON.stringify(it))}'>
-    <div class="art">${coverHTML(it.thumbnail)}<div class="play-ov">${icon('i-play')}</div></div>
+    <div class="art">${coverHTML(it.thumbnail)}<div class="play-ov">${icon(it.type === 'podcast' ? 'i-fwd' : 'i-play')}</div></div>
     <div class="t">${esc(it.title)}</div><div class="s">${esc(it.subtitle || '')}</div>
   </div>`;
 }
@@ -351,7 +353,7 @@ function trackRowHTML(it, playing = false, extraBtn = '') {
     <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
     ${tn}${qn}
     ${coverHTML(it.thumbnail, 'track')}
-    <div class="tmeta"><div class="tt">${esc(displayTitle(it.title))}</div><div class="ts">${esc(it.artist || it.subtitle || '')}</div></div>
+    <div class="tmeta"><div class="tt">${esc(displayTitle(it.title))}</div><div class="ts">${esc(it.podcast && it.subtitle ? it.subtitle : (it.artist || it.subtitle || ''))}</div></div>
     <span class="tdur">${it.duration ? esc(it.duration) : ''}</span>
     <button class="tbtn btn-fav" title="${esc(t('favorite'))}">${icon(Library.isFav(it.videoId) ? 'i-heart-f' : 'i-heart-o')}</button>
     <button class="tbtn btn-queue" title="${esc(t('add_queue'))}">${icon('i-queue')}</button>
@@ -455,18 +457,40 @@ function bindEmptyCtas(root) {
     });
   });
 }
-function bindItems(root) {
+/* Play a song from inside a collection (playlist / liked songs / album): the queue becomes the
+   collection itself, so Next, Previous and Shuffle never leave it. */
+function openSongInList(list, idx, name) {
+  const song = list[idx];
+  if (!song || !song.videoId) return;
+  const same = Player.current && Player.current.videoId === song.videoId && Player.context === name && !Player.cued;
+  if (same) {
+    Player.pending = null;
+    renderNowPlaying();
+    updateLikeButtons();
+    renderPlayButtons();
+  } else {
+    playSong(song, list, idx, name);
+  }
+  openNowPlaying();
+  switchNPTab('player');
+}
+/* ctx = { queue: Song[], name: string } — optional; rows of the first .track-list play inside that queue. */
+function bindItems(root, ctx) {
   $$('.card, .quick-card, .sr-top', root).forEach((el) => {
     el.addEventListener('click', () => {
       try { openItem(JSON.parse(el.dataset.item)); } catch {}
     });
   });
+  const listEl = ctx && Array.isArray(ctx.queue) && ctx.queue.length ? $('.track-list', root) : null;
+  const listRows = listEl ? $$('.track', listEl) : [];
   $$('.track', root).forEach((el) => {
     let it;
     try { it = JSON.parse(el.dataset.item); } catch { return; }
+    const listIdx = listRows.indexOf(el);
     el.addEventListener('click', (e) => {
       if (e.target.closest('.tbtn')) return;
-      if (it.browseId && (it.type === 'album' || it.type === 'playlist' || it.type === 'artist')) openItem(it);
+      if (it.browseId && (it.type === 'album' || it.type === 'playlist' || it.type === 'artist' || it.type === 'podcast')) openItem(it);
+      else if (it.videoId && listIdx >= 0 && ctx.queue[listIdx] && ctx.queue[listIdx].videoId === it.videoId) openSongInList(ctx.queue, listIdx, ctx.name || '');
       else if (it.videoId) openSongNowPlaying(songFromItem(it));
       else openItem(it);
     });
@@ -493,9 +517,10 @@ function bindItems(root) {
 function openItem(it) {
   if (!it) return;
   const kind = it.browseType || it.type;
-  const isPage = it.browseId && (kind === 'album' || kind === 'playlist' || kind === 'artist' || kind === 'browse');
+  const isPage = it.browseId && (kind === 'album' || kind === 'playlist' || kind === 'artist' || kind === 'browse' || kind === 'podcast');
   if (isPage) {
     closeNowPlaying();
+    if (kind === 'podcast') return go(`#/podcast/${it.browseId}`);
     if (kind === 'artist') return go(`#/artist/${it.browseId}`);
     if (kind === 'album') return go(`#/album/${it.browseId}`);
     return go(`#/playlist/${it.browseId}${it.params ? '?params=' + encodeURIComponent(it.params) : ''}`);

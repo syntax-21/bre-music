@@ -114,6 +114,28 @@ async function viewMoods(view, isStale = () => false) {
   bindMoods(view);
 }
 
+/* ---- Podcasts (discover shows by topic) ---- */
+async function viewPodcasts(view, isStale = () => false) {
+  view.innerHTML = `<div class="page-title">${esc(t('podcasts'))}</div><div class="loading-note">${esc(t('loading'))}</div>`;
+  let secs = [];
+  try { secs = (await api('/api/podcasts')).sections || []; } catch {}
+  if (isStale()) return;
+  const saved = Library.saved.filter((s) => s.type === 'podcast');
+  const eps = Library.history.filter((s) => s.podcast).slice(0, 10);
+  let body = '';
+  if (eps.length) {
+    body += `<div class="shelf"><div class="shelf-title">${esc(t('continue_listening'))}</div>
+      <div class="track-list">${eps.slice(0, 5).map((s) => trackRowHTML({ ...s, subtitle: s.artist, duration: '' })).join('')}</div></div>`;
+  }
+  if (saved.length) {
+    body += `<div class="shelf"><div class="shelf-title">${esc(t('your_podcasts'))}</div>${carouselHTML(saved.map(cardHTML).join(''))}</div>`;
+  }
+  body += secs.map((s) => `<div class="shelf"><div class="shelf-title">${esc(s.title)}</div>${carouselHTML(s.items.map(cardHTML).join(''))}</div>`).join('');
+  view.innerHTML = `<div class="hello-row"><div><div class="greeting">${esc(t('podcasts_sub'))}</div><h1 class="page-title">${esc(t('podcasts'))}</h1></div></div>`
+    + (body || emptyHTML(esc(t('no_results')), esc(t('check_connection')), { label: esc(t('retry')), go: '#/podcasts', ic: 'i-mic' }));
+  bindItems(view);
+}
+
 /* ---- Browse (album / playlist / artist / mood) ---- */
 async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   view.innerHTML = skeletonHTML;
@@ -121,7 +143,7 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   if (isStale()) return;
   applyTint(id || kind);
   const h = d.header || { title: '', subtitle: '' };
-  const kick = kind === 'artist' ? t('artist') : kind === 'album' ? t('album') : kind === 'playlist' ? t('playlist') : t('collection');
+  const kick = kind === 'artist' ? t('artist') : kind === 'album' ? t('album') : kind === 'playlist' ? t('playlist') : kind === 'podcast' ? t('podcast') : t('collection');
   let html = '';
   if (h.title) {
     html += `<div class="detail-head ${kind === 'artist' ? 'artist' : ''}">
@@ -129,7 +151,7 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
       <div class="detail-info"><div class="detail-kicker">${esc(kick)}</div><h1>${esc(h.title)}</h1>
         <div class="sub">${esc([h.strapline, h.subtitle].filter(Boolean).join(' • '))}${h.description ? `<br><span style="font-size:12.5px">${esc(h.description.slice(0, 260))}${h.description.length > 260 ? '…' : ''}</span>` : ''}</div>
         <div class="detail-actions">
-          ${d.tracks.length ? `<button class="pill-btn primary play-main" id="br-play" title="${esc(t('play'))}">${icon('i-play')}<span>${esc(t('play'))}</span></button><button class="pill-btn" id="br-shuffle">${icon('i-shuffle')}<span>${esc(t('shuffle'))}</span></button>` : ''}
+          ${d.tracks.length ? `<button class="pill-btn primary play-main" id="br-play" title="${esc(t('play'))}">${icon('i-play')}<span>${esc(t('play'))}</span></button>${kind === 'podcast' ? '' : `<button class="pill-btn" id="br-shuffle">${icon('i-shuffle')}<span>${esc(t('shuffle'))}</span></button>`}` : ''}
           <button class="pill-btn" id="br-save">${icon(Library.isSaved(id) ? 'i-save-f' : 'i-save')}<span>${esc(Library.isSaved(id) ? t('saved') : t('save'))}</span></button>
         </div>
       </div></div>`;
@@ -144,7 +166,7 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
         ...tr,
         tn: i + 1,
         artist,
-        subtitle: artist || tr.subtitle,
+        subtitle: kind === 'podcast' ? (tr.subtitle || artist) : (artist || tr.subtitle),
         artistBrowseId: tr.artistBrowseId || (tr.artists && tr.artists[0] && tr.artists[0].browseId) || headerArtistId,
         duration: normalizeDuration(tr.duration),
       });
@@ -152,8 +174,8 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   }
   html += (d.sections || []).map(shelfHTML).join('');
   view.innerHTML = html || emptyHTML(esc(t('nothing_here')), esc(t('nothing_here_sub')), { label: esc(t('go_home')), go: '#/home', ic: 'i-note' });
-  bindItems(view);
   const toSongs = () => d.tracks.map((tr) => ({ ...songFromItem(tr), thumbnail: tr.thumbnail || h.thumbnail }));
+  bindItems(view, kind !== 'artist' && d.tracks.length ? { queue: toSongs(), name: h.title || '' } : undefined);
   const bp = $('#br-play');
   if (bp) bp.addEventListener('click', () => { const q = toSongs(); playSong(q[0], q, 0, h.title || ''); });
   const bs = $('#br-shuffle');
@@ -161,7 +183,7 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   const bsv = $('#br-save');
   if (bsv) bsv.addEventListener('click', () => {
     Library.toggleSaved({
-      type: kind === 'artist' ? 'artist' : kind === 'album' ? 'album' : 'playlist',
+      type: kind === 'artist' ? 'artist' : kind === 'album' ? 'album' : kind === 'podcast' ? 'podcast' : 'playlist',
       browseType: kind, browseId: id,
       title: h.title, subtitle: h.subtitle || '', thumbnail: h.thumbnail,
     });

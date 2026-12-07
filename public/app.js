@@ -60,6 +60,8 @@ $('#np-close').addEventListener('click', closeNowPlaying);
 $('#np-play').addEventListener('click', toggleNowPlayingPlay);
 $('#np-next').addEventListener('click', () => nextTrack(false));
 $('#np-prev').addEventListener('click', prevTrack);
+$('#np-back15').addEventListener('click', () => seekBy(-15));
+$('#np-fwd30').addEventListener('click', () => seekBy(30));
 $('#np-like').addEventListener('click', () => focusedSong() && Library.toggleFav(focusedSong()));
 $('#np-playnext').addEventListener('click', () => {
   const s = focusedSong();

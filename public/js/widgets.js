@@ -459,7 +459,7 @@ function syncPipVideo() {
    browser may refuse playVideo(). If the user wants playback (wantPlay) we keep
    retrying, capped so a browser that blocks background media isn't hammered. A
    deliberate pause clears wantPlay, so we never override the user. */
-const PIP_RESUME_MAX = 20; // ~24s of retries at the 1.2s interval before giving up
+const PIP_RESUME_MAX = 60; // ~30s of retries at the 0.5s interval before giving up
 function tryPipResume() {
   if (!Player.wantPlay || Player.cued || isOfflineSong()) return;
   if (!Player.yt || !Player.ready) return;
@@ -469,13 +469,31 @@ function tryPipResume() {
   Player.pipResumeTries++;
   try { Player.yt.playVideo(); } catch {}
 }
+/* Screen off/on (or app hidden/shown) can make the player stop for a moment. Retry in a quick burst
+   so the gap is imperceptible instead of waiting for the slow watchdog. */
+function burstResume() {
+  [0, 100, 250, 500, 900, 1500].forEach((ms) => setTimeout(() => {
+    if (!Player.wantPlay || Player.cued || !Player.current) return;
+    if (isOfflineSong()) {
+      const a = localAudio();
+      if (a && a.paused && !a.ended) a.play().catch(() => {});
+      return;
+    }
+    if (!Player.yt || !Player.ready || !Player.yt.getPlayerState) return;
+    const st = Player.yt.getPlayerState();
+    if (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING || st === YT.PlayerState.ENDED) return;
+    try { Player.yt.playVideo(); } catch {}
+  }, ms));
+}
+window.__breScreenChange = () => { Player.pipResumeTries = 0; burstResume(); };
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) Player.pipResumeTries = 0; // fresh budget each time we come back
   tryPipResume();
+  burstResume();
 });
 setInterval(() => {
   if (document.hidden && Player.wantPlay && !Player.cued && !isOfflineSong()) tryPipResume();
-}, 1500);
+}, 500);
 window.addEventListener('online', () => {
   if (!Player.wantPlay || Player.cued || isOfflineSong() || !Player.current || !Player.yt || !Player.ready) return;
   const st = Player.yt.getPlayerState && Player.yt.getPlayerState();
@@ -652,6 +670,48 @@ function syncDrivingMode() {
   $('#dm-play').innerHTML = icon(activeIsPlaying() ? 'i-pause' : 'i-play');
   const liked = !!(s && Library.isFav(s.videoId));
   $('#dm-like').innerHTML = icon(liked ? 'i-heart-f' : 'i-heart-o') + `<span>${esc(liked ? t('favorited') : t('favorite'))}</span>`;
+  syncDrivingLyrics(true);
+}
+/* Lyrics inside Driving Mode: previous / current / next line for synced lyrics,
+   scrollable text for plain lyrics. Cheap no-op unless the line actually changed. */
+let _dmLyKey = '';
+function syncDrivingLyrics(force = false) {
+  const dm = $('#driving-mode');
+  const box = $('#dm-lyrics');
+  if (!dm || !box || dm.classList.contains('hidden')) return;
+  const L = Player.lyrics || {};
+  const hasTr = !!(Player.lyricsLang && L.translatedLang === Player.lyricsLang);
+  let html = '';
+  let key = '';
+  let plain = false;
+  if (L.lines && L.lines.length) {
+    const idx = typeof lastLyricIdx === 'number' ? Math.max(-1, lastLyricIdx) : -1;
+    key = `s|${Player.current && Player.current.videoId}|${idx}|${hasTr ? 1 : 0}|${L.lines.length}`;
+    if (!force && key === _dmLyKey) return;
+    const line = (i) => (i >= 0 && i < L.lines.length ? (L.lines[i].text || '♪') : '');
+    const prev = line(idx - 1);
+    const cur = idx >= 0 ? line(idx) : '♪';
+    const next = line(idx + 1);
+    const trRaw = hasTr && idx >= 0 && L.translatedLines && L.translatedLines[idx] ? String(L.translatedLines[idx]).trim() : '';
+    const tr = trRaw && trRaw.toLowerCase() !== cur.toLowerCase() ? trRaw : '';
+    html = (prev ? `<div class="dm-ly">${esc(prev)}</div>` : '') +
+      `<div class="dm-ly cur">${esc(cur)}</div>` +
+      (tr ? `<div class="dm-ly-tr">${esc(tr)}</div>` : '') +
+      (next ? `<div class="dm-ly">${esc(next)}</div>` : '');
+  } else if (L.plain) {
+    plain = true;
+    key = `p|${Player.current && Player.current.videoId}|${String(L.plain).length}`;
+    if (!force && key === _dmLyKey) return;
+    html = `<div class="dm-ly">${esc(L.plain)}</div>`;
+  } else {
+    key = `n|${Player.current && Player.current.videoId}`;
+    if (!force && key === _dmLyKey) return;
+    html = `<div class="dm-ly-empty">${esc(t(Player.current ? (Player.current.podcast ? 'podcast_no_lyrics' : 'no_lyrics_found') : 'no_lyrics_yet'))}</div>`;
+  }
+  _dmLyKey = key;
+  box.classList.toggle('plain', plain);
+  box.innerHTML = html;
+  if (plain) box.scrollTop = 0;
 }
 async function openDrivingMode() {
   const dm = $('#driving-mode');

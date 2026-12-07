@@ -181,7 +181,12 @@ function playSong(song, queue = null, index = null, context = '') {
     Player.index = idx;
   } else { Player.queue = [{ ...song, _user: false }]; Player.index = 0; }
   startCurrent();
-  if (!queue || queue.length <= 1) fetchQueue(song); // build radio queue
+  // Podcast episodes never get a music radio / lyrics lookup. Standalone song → build a radio queue.
+  // Collection (playlist/album/liked) → keep the queue exactly as the collection, only fetch
+  // lyrics/related ids (never inject radio tracks).
+  if (song.podcast) return;
+  if (!queue || queue.length <= 1) fetchQueue(song, { radio: !context });
+  else fetchQueue(song, { radio: false });
 }
 
 function userQueueCount() {
@@ -231,6 +236,7 @@ function slimSong(s) {
     thumbnail: s.thumbnail || '',
     duration: s.duration || '',
     playlistId: s.playlistId || '',
+    podcast: s.podcast ? true : undefined,
     _user: !!s._user,
   };
 }
@@ -240,10 +246,11 @@ function persistQueue() {
       localStorage.removeItem('smw_qstate');
       return;
     }
-    const q = Player.queue.map(slimSong).filter(Boolean).slice(0, 80);
+    const start = Player.queue.length > 80 ? Math.max(0, Math.min(Player.index - 5, Player.queue.length - 80)) : 0;
+    const q = Player.queue.slice(start, start + 80).map(slimSong).filter(Boolean);
     store.set('qstate', {
       queue: q,
-      index: Math.min(Math.max(0, Player.index), q.length - 1),
+      index: Math.min(Math.max(0, Player.index - start), q.length - 1),
       shuffle: !!Player.shuffle,
       repeat: Player.repeat || 0,
       speed: Player.speed || 1,
@@ -270,7 +277,7 @@ function restoreQueue() {
       if (loadId !== Player.loadId) return;
       if (!Player.ready) return setTimeout(tryCue, 300);
       try {
-        Player.yt.cueVideoById({ videoId: s.videoId, suggestedQuality: suggestedQuality() });
+        Player.yt.cueVideoById({ videoId: s.videoId, startSeconds: podResume(s) || undefined, suggestedQuality: suggestedQuality() });
         Player.yt.setPlaybackRate(Player.speed);
       } catch {}
     };
@@ -282,6 +289,7 @@ function restoreQueue() {
   renderPlayButtons();
   $('#miniplayer').classList.remove('hidden');
   document.body.classList.add('has-player', 'paused');
+  syncPodcastMode();
   document.title = `${s.title} • Bre Music`;
   applyTint(s.videoId || s.title);
   const shOn = Player.shuffle;
@@ -369,6 +377,34 @@ window.__breMediaCmd = (cmd) => {
   else if (cmd === 'prev') prevTrack();
 };
 
+/* ================= podcast helpers ================= */
+function syncPodcastMode() {
+  document.body.classList.toggle('podcast-mode', !!(Player.current && Player.current.podcast));
+}
+function podResume(s) {
+  if (!s || !s.podcast) return 0;
+  const p = Number((store.get('podpos', {}) || {})[s.videoId]) || 0;
+  return p > 10 ? p : 0;
+}
+function savePodPos(vid, cur, dur) {
+  const now = Date.now();
+  if (now - (Player._podSaveAt || 0) < 4000) return;
+  Player._podSaveAt = now;
+  const m = store.get('podpos', {}) || {};
+  if (dur && dur - cur < 30) delete m[vid];
+  else if (cur > 5) { delete m[vid]; m[vid] = Math.floor(cur); }
+  const keys = Object.keys(m);
+  if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((k) => delete m[k]);
+  store.set('podpos', m);
+}
+function seekBy(delta) {
+  if (Player.cued || !Player.current) return;
+  const dur = activeDuration();
+  let to = activeCurrentTime() + delta;
+  if (dur) to = Math.min(to, Math.max(0, dur - 1));
+  activeSeekTo(Math.max(0, to));
+}
+
 function startCurrent() {
   Player.cued = false;
   Player.pending = null;
@@ -415,7 +451,9 @@ function startCurrent() {
       Player._stallStep = 0;
       Player._pauseRetries = 0;
       Player._errRetries = 0;
-      Player.yt.loadVideoById({ videoId: s.videoId, suggestedQuality: suggestedQuality() });
+      const resumeAt = podResume(s);
+      Player.yt.loadVideoById({ videoId: s.videoId, startSeconds: resumeAt || undefined, suggestedQuality: suggestedQuality() });
+      if (resumeAt) toast(`${t('resuming_from')} ${fmtTime(resumeAt)}`);
       Player.yt.setPlaybackRate(Player.speed);
       Player.yt.playVideo();
       if (Player.hq) applyPlaybackQuality();
@@ -428,7 +466,9 @@ function startCurrent() {
   Player._lyricsRetried = false;
   Player._lyricsDur = 0;
   lastLyricIdx = -1;
+  syncPodcastMode();
   syncFloatLyric('');
+  if (typeof syncDrivingLyrics === 'function') syncDrivingLyrics(true);
   autoOpenNowPlayingDesktop(); // desktop: reveal the side panel when playback starts
   renderNowPlaying();
   renderQueue();
@@ -448,6 +488,8 @@ function startCurrent() {
     };
     setHandler('previoustrack', prevTrack);
     setHandler('nexttrack', () => nextTrack(false));
+    setHandler('seekbackward', s.podcast ? () => seekBy(-15) : null);
+    setHandler('seekforward', s.podcast ? () => seekBy(30) : null);
     setHandler('play', userPlay);
     setHandler('pause', userPause);
   }
@@ -455,7 +497,7 @@ function startCurrent() {
   Player.relatedBrowseId = null;
   Player.lyricsBrowseId = null;
   Player.lyricsBrowseFor = null;
-  loadLyrics(s);
+  if (s.podcast) renderLyrics(); else loadLyrics(s);
   if (!isOfflineSong(s)) loadSponsorBlock(s.videoId);
   else Player.sbSegments = [];
   $('#related-list').innerHTML = '<div class="loading-note">Loading…</div>';
@@ -465,7 +507,9 @@ function startCurrent() {
   }
 }
 
-async function fetchQueue(song) {
+async function fetchQueue(song, opts = {}) {
+  if (song && song.podcast) return;
+  const buildRadio = opts.radio !== false;
   const vid = song && song.videoId;
   const loadId = Player.loadId;
   Player._queueFetching = true;
@@ -477,7 +521,7 @@ async function fetchQueue(song) {
     Player.lyricsBrowseFor = vid;
     Player.relatedBrowseId = d.relatedBrowseId;
     // Autoplay off: skip building the radio queue (lyrics/related still load above).
-    if (Player.autoplay && d.queue && d.queue.length > 1) {
+    if (buildRadio && Player.autoplay && d.queue && d.queue.length > 1) {
       const current = Player.current;
       const userUpcoming = Player.queue.filter((q, i) => i > Player.index && q._user);
       const radio = d.queue
@@ -563,7 +607,7 @@ function togglePlay() {
     const s = Player.current;
     const hasRadio = Player.queue.some((q, i) => i > Player.index && !q._user);
     startCurrent();
-    if (!hasRadio && !isOfflineSong(s)) fetchQueue(s);
+    if (!isOfflineSong(s)) fetchQueue(s, { radio: !hasRadio && !Player.context });
     return;
   }
   if (activeIsPlaying()) userPause();
@@ -601,7 +645,7 @@ setInterval(() => {
   if (playing && _lastTick && !offline) Library.addListenTime(Player.current.videoId, Math.min(2, (now - _lastTick) / 1000));
   _lastTick = now;
   const dur = activeDuration();
-
+  if (playing && !offline && Player.current.podcast) savePodPos(Player.current.videoId, cur, dur);
   // Watchdog (YouTube stream only): recover from sudden buffering stalls or unexpected mobile pauses.
   if (!offline && Player.wantPlay && !Player.cued) {
     if (Math.abs(cur - (Player._lastCur || 0)) > 0.15) {
@@ -611,7 +655,7 @@ setInterval(() => {
       Player._pauseRetries = 0;
     } else if (state === YT.PlayerState.PAUSED) {
       // Unexpected pause (WebView / network / audio blip) — retry play smoothly up to 5 times.
-      if (Player._pauseRetries < 5 && now - (Player._lastPauseRetry || 0) >= 1600) {
+      if (Player._pauseRetries < 5 && now - (Player._lastPauseRetry || 0) >= 600) {
         Player._pauseRetries++;
         Player._lastPauseRetry = now;
         try { Player.yt.playVideo(); } catch {}
@@ -765,9 +809,10 @@ function toggleAutoplay() {
   if (Player.autoplay) {
     // turning on: build a radio queue for the current song if there's none yet
     const hasRadio = Player.queue.some((q, i) => i > Player.index && !q._user);
-    if (Player.current && !hasRadio && !Player.cued) fetchQueue(Player.current);
-  } else {
+    if (Player.current && !hasRadio && !Player.cued && !Player.context) fetchQueue(Player.current);
+  } else if (!Player.context) {
     // turning off: drop upcoming radio tracks, keep the user's manual queue
+    // (never when playing a playlist/album — its tracks are not radio)
     const kept = Player.queue.filter((q, i) => i <= Player.index || q._user);
     Player.index = kept.indexOf(Player.current);
     if (Player.index < 0) Player.index = 0;

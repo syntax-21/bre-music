@@ -171,7 +171,7 @@ async function loadLyrics(song, { silent = false, customTitle = null, customArti
    or when the first attempt found nothing */
 function maybeRetryLyrics() {
   const s = Player.current;
-  if (!s) return;
+  if (!s || s.podcast) return;
   const dur = songDurationForLyrics(s);
   if (!dur) return;
   const noLyrics = !Player.lyrics.synced && !Player.lyrics.plain;
@@ -283,6 +283,8 @@ function renderLyrics() {
     const cur = Player.current;
     if (!cur) {
       c.innerHTML = `<div class="lyrics-empty">${esc(t('no_lyrics_yet'))}</div>`;
+    } else if (cur.podcast) {
+      c.innerHTML = `<div class="lyrics-empty">${esc(t('podcast_no_lyrics'))}</div>`;
     } else {
       const defTitle = displayTitle(cur.title) || cur.title || '';
       const defArtist = extractLyricsArtist(cur);
@@ -325,6 +327,7 @@ function renderLyrics() {
     $('#np-lyric-preview').textContent = '';
     syncFloatLyric('');
   }
+  if (typeof syncDrivingLyrics === 'function') syncDrivingLyrics(true);
 }
 let lastLyricIdx = -1;
 function updateLyricHighlight(cur) {
@@ -347,6 +350,7 @@ function updateLyricHighlight(cur) {
   const preview = tr && tr.toLowerCase() !== line.toLowerCase() ? `${line} — ${tr}` : line;
   $('#np-lyric-preview').textContent = preview;
   syncFloatLyric(preview);
+  if (typeof syncDrivingLyrics === 'function') syncDrivingLyrics();
 }
 
 /* ---- karaoke (big lyrics) mode ---- */

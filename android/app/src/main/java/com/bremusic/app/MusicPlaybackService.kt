@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -31,6 +32,7 @@ import java.util.concurrent.Executors
 class MusicPlaybackService : Service() {
 
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private lateinit var mediaSession: MediaSessionCompat
     private val mainHandler = Handler(Looper.getMainLooper())
     private val artExecutor = Executors.newSingleThreadExecutor()
@@ -56,6 +58,7 @@ class MusicPlaybackService : Service() {
         super.onCreate()
         createNotificationChannel()
         acquireWakeLock()
+        acquireWifiLock()
         setupMediaSession()
         registerNoisyReceiver()
     }
@@ -220,6 +223,7 @@ class MusicPlaybackService : Service() {
         BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, false)
         artExecutor.shutdownNow()
         releaseWakeLock()
+        releaseWifiLock()
         super.onDestroy()
     }
 
@@ -230,6 +234,33 @@ class MusicPlaybackService : Service() {
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BreMusic::PlaybackWakeLock").apply {
             setReferenceCounted(false)
             acquire(6L * 60L * 60L * 1000L)
+        }
+    }
+
+    /** Keeps Wi-Fi at full speed with the screen off so the stream never starves and pauses. */
+    @Suppress("DEPRECATION")
+    private fun acquireWifiLock() {
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm.createWifiLock(mode, "BreMusic::PlaybackWifiLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            wifiLock?.let { if (it.isHeld) it.release() }
+        } catch (_: Exception) {
+        } finally {
+            wifiLock = null
         }
     }
 
