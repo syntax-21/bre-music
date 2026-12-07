@@ -5,70 +5,74 @@
 <h1 align="center">Bre Music</h1>
 
 <p align="center">
-  Pemutar musik katalog YouTube Music tanpa login.
+  Web, PWA, and Android WebView music player backed by the YouTube Music catalog, with no account required.
 </p>
 
 <p align="center">
-  <a href="https://bre-music.vercel.app">Demo Web</a> ·
-  <a href="#menjalankan-lokal">Jalankan Lokal</a> ·
-  <a href="#deploy-ke-vercel">Deploy Vercel</a> ·
+  <strong>English</strong> · <a href="README.id.md">Bahasa Indonesia</a>
+</p>
+
+<p align="center">
+  <a href="https://bre-music.vercel.app">Web Demo</a> ·
+  <a href="#local-development">Local Development</a> ·
+  <a href="#deploy-to-vercel">Deploy to Vercel</a> ·
   <a href="#build-android-apk">Build APK</a>
 </p>
 
 ---
 
-## Tentang Proyek
+## Overview
 
-Bre Music menggunakan backend Express sebagai proxy ke InnerTube API YouTube Music, dan memutar audio di sisi klien lewat YouTube IFrame Player. Tidak ada sistem akun — koleksi, playlist, riwayat, lagu offline, dan pengaturan disimpan di perangkat (`localStorage` & `IndexedDB`) dan bisa dipindahkan lewat file Backup/Restore JSON.
+Bre Music uses an Express backend as a proxy to the YouTube Music InnerTube API and plays audio on the client via the official YouTube IFrame Player. There is no user account system — favorites, playlists, playback history, offline audio files, and preferences are stored locally (`localStorage` and `IndexedDB`) and can be moved between devices via JSON Backup/Restore.
 
-Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spotify.
+This is an independent project and is not affiliated with YouTube, Google, or Spotify.
 
 ---
 
-## Fitur
+## Features
 
-### Pemutaran & Audio
-- Pemutaran streaming lewat YouTube IFrame dengan kontrol antrian (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, kecepatan `0.5×–2×`, *Sleep timer*, dan *SponsorBlock*).
-- Pemulihan otomatis saat stream berhenti (*watchdog* retry/skip saat *stalled* dan lanjut otomatis saat koneksi kembali).
-- Crossfade antar lagu (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Mode Berkendara (*Driving Mode* dengan *Wake Lock*), *Audio Visualizer*, dan *Floating Widget / Picture-in-Picture*.
-- Equalizer 7 preset + *Bass Boost* (menggunakan API DSP hardware Android saat dijalankan di APK).
-- Unduh MP3 melalui layanan konverter pihak ketiga (`/api/download-start`).
+### Playback & Audio
+- Streaming playback via YouTube IFrame with queue controls (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, playback speed `0.5×–2×`, *Sleep timer*, and *SponsorBlock*).
+- Stall watchdog that attempts stream recovery/skip on stalled playback and resumes when network connectivity returns.
+- Crossfade (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Driving Mode (with *Wake Lock*), Audio Visualizer, and Floating Widget / Picture-in-Picture.
+- 7-preset Equalizer and Bass Boost (uses native Android hardware DSP effects in the APK).
+- MP3 download via a third-party converter endpoint (`/api/download-start`).
 
-### Lirik & Bahasa
-- Pencarian lirik sinkron (LRC) dan teks biasa dari beberapa sumber: YouTube Music, LRCLIB, NetEase, KuGou, dan lyrics.ovh (dengan normalisasi judul via Deezer).
-- Pencocokan judul/artis/durasi untuk mengurangi lirik salah, ditambah pengaturan *offset* timing (`-0.5s` / `+0.5s`), mode karaoke, pencarian lirik manual, dan ekspor gambar kartu lirik (`1080×1350` PNG).
-- Terjemahan UI dan lirik untuk **48 bahasa**: 8 bahasa diterjemahkan manual (`id`, `en`, `ms`, `ja`, `ko`, `zh-CN`, `es`, `ar`) dan 40 bahasa lainnya diterjemahkan otomatis dari bahasa Inggris lalu disimpan di cache lokal. Bahasa yang tidak didukung langsung oleh YouTube Music (seperti `jw` dan `su`) otomatis memakai fallback `hl=id` agar halaman tetap termuat.
-- Dukungan arah teks RTL (`ar`, `he`, `fa`, `ur`).
+### Lyrics & Localization
+- Synced (LRC) and plain lyrics fetched from multiple sources: YouTube Music, LRCLIB, NetEase, KuGou, and lyrics.ovh (with Deezer metadata normalization).
+- Title, artist, and duration validation to filter mismatched lyrics, plus timing offset controls (`-0.5s` / `+0.5s`), karaoke mode, manual lyrics search, and PNG lyrics card export (`1080×1350`).
+- UI and lyrics support for **48 languages**: 8 manually translated presets (`en`, `id`, `ms`, `ja`, `ko`, `zh-CN`, `es`, `ar`) and 40 auto-translated languages cached locally. Languages not directly supported by YouTube Music (such as `jw` and `su`) automatically fall back to `hl=id` so catalog pages still load.
+- Automatic RTL layout for `ar`, `he`, `fa`, and `ur`.
 
-### Koleksi & Offline
-- Pemutar audio lokal (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`) yang disimpan di `IndexedDB`, termasuk pembacaan tag ID3v2 (judul, artis, album, sampul).
-- Impor link publik Spotify (`playlist`, `album`, `track`) dan YouTube/YouTube Music, lalu dicocokkan ke katalog YouTube Music.
-- Playlist lokal dengan opsi ganti sampul, tautan berbagi (`#/sharepl/...`), ekspor kartu statistik putar (`1080×1350` PNG), serta Backup/Restore JSON.
+### Library & Offline
+- Local audio player (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`) stored in `IndexedDB`, with ID3v2 metadata parsing (title, artist, album, embedded cover art).
+- Public link import from Spotify (`playlist`, `album`, `track`) and YouTube/YouTube Music, matched against the YouTube Music catalog.
+- Local playlists with custom cover upload, shareable playlist links (`#/sharepl/...`), listening stats card export (`1080×1350` PNG), and JSON Backup/Restore.
 
 ### Android APK (`v1.0.0`)
-- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang, notifikasi media (`MediaSessionCompat`), *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
-- Tema gelap/terang tersinkronisasi dengan warna *status bar* dan *navigation bar* Android.
-- Pengecekan versi baru dari GitHub Releases (otomatis saat buka atau manual lewat tombol **Update**) dan unduh APK langsung di dalam aplikasi.
-- Opsional: pelaporan perangkat (`ANDROID_ID` ter-hash, model, versi OS/APK, IP, kota/negara) ke Turso dan notifikasi Telegram saat install baru atau update versi.
+- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback, `MediaSessionCompat` lock-screen controls, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
+- Light/dark theme synced with Android system status and navigation bars.
+- In-app update check against GitHub Releases (on startup or via the **Update** button) with direct APK download and signature mismatch detection.
+- Optional device registration (hashed `ANDROID_ID`, device model, OS/APK version, IP, city/country) stored in Turso with Telegram alerts for new installs and version updates.
 
 ---
 
-## Menjalankan Lokal
+## Local Development
 
-Membutuhkan Node.js 18+ (disarankan Node.js 20).
+Requires Node.js 18+ (Node.js 20 recommended).
 
 ```bash
-git clone <url-repo>
+git clone <repo-url>
 cd bre-music
 npm install
 npm start
 ```
 
-Buka `http://localhost:3000`.
+Open `http://localhost:3000`.
 
 ---
 
-## Deploy ke Vercel
+## Deploy to Vercel
 
 ```bash
 npm i -g vercel
@@ -76,95 +80,95 @@ vercel login
 vercel --prod
 ```
 
-Atau hubungkan repositori langsung dari dashboard Vercel.
+Or import the repository directly from the Vercel dashboard.
 
-### Environment Variables (Opsional)
+### Optional Environment Variables
 
-Atur di **Vercel → Project → Settings → Environment Variables** lalu redeploy:
+Configure these under **Vercel → Project → Settings → Environment Variables**, then redeploy:
 
-| Variabel | Keterangan |
+| Variable | Description |
 | --- | --- |
-| `TURSO_DATABASE_URL` | URL database Turso (`libsql://...`) untuk menyimpan data perangkat Android |
-| `TURSO_AUTH_TOKEN` | Token Read & Write database Turso |
-| `TELEGRAM_BOT_TOKEN` | Token bot dari `@BotFather` untuk notifikasi install baru & update |
-| `TELEGRAM_CHAT_ID` | ID chat pribadi atau grup tujuan notifikasi |
-| `TELEGRAM_THREAD_ID` | ID topic jika mengirim ke grup forum Telegram |
-| `ADMIN_SECRET` | Kunci akses endpoint `/api/admin/devices` |
-| `LOADER_API_KEY` | API key bila layanan konverter MP3 memerlukannya |
+| `TURSO_DATABASE_URL` | Turso database URL (`libsql://...`) for storing Android device records |
+| `TURSO_AUTH_TOKEN` | Turso Read & Write auth token |
+| `TELEGRAM_BOT_TOKEN` | Bot token from `@BotFather` for install/update notifications |
+| `TELEGRAM_CHAT_ID` | Target Telegram user or group chat ID |
+| `TELEGRAM_THREAD_ID` | Optional forum topic ID when posting to a Telegram supergroup |
+| `ADMIN_SECRET` | Secret key protecting `/api/admin/devices` |
+| `LOADER_API_KEY` | Optional API key if the third-party MP3 converter requires one |
 
-Jika `TURSO_*` dan `ADMIN_SECRET` sudah diisi, rekap perangkat dapat dibuka di:
-- HTML: `https://<domain>/api/admin/devices?key=<ADMIN_SECRET>&view=html`
+When `TURSO_*` and `ADMIN_SECRET` are set, device stats are available at:
+- HTML table: `https://<domain>/api/admin/devices?key=<ADMIN_SECRET>&view=html`
 - JSON: `https://<domain>/api/admin/devices?key=<ADMIN_SECRET>`
 
 ---
 
 ## Build Android APK
 
-Source Android berada di direktori `android/`.
+Android source code lives in `android/`.
 
 ### Via GitHub Actions
 
-Workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) berjalan saat ada push ke `main` pada folder `android/` (atau dijalankan manual lewat tab **Actions**) lalu mempublikasikan APK ke **GitHub Releases** sesuai `versionName` di `android/app/build.gradle.kts`.
+[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs on pushes to `main` touching `android/` (or manually from the **Actions** tab) and publishes the APK to **GitHub Releases** using `versionName` from `android/app/build.gradle.kts`.
 
-Agar setiap update APK bisa langsung menimpa versi lama tanpa perlu hapus aplikasi terlebih dahulu, gunakan keystore rilis tetap:
+To allow seamless in-place APK upgrades without uninstalling the previous version, configure a persistent release keystore:
 
-1. Buat keystore (cukup sekali):
+1. Generate a keystore once:
    ```bash
    keytool -genkey -v -keystore bremusic-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias bremusic
    ```
-2. Encode ke Base64 (PowerShell):
+2. Base64-encode the file (PowerShell):
    ```powershell
    [Convert]::ToBase64String([IO.File]::ReadAllBytes("bremusic-release.jks")) | Set-Clipboard
    ```
-3. Simpan 4 secret berikut di **GitHub → Settings → Secrets and variables → Actions**:
+3. Add these 4 secrets under **GitHub → Settings → Secrets and variables → Actions**:
    - `ANDROID_KEYSTORE_BASE64`
    - `ANDROID_KEYSTORE_PASSWORD`
    - `ANDROID_KEY_ALIAS`
    - `ANDROID_KEY_PASSWORD`
 
-Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cache `~/.android/debug.keystore` (cache GitHub Actions dapat kedaluwarsa jika lama tidak dipakai, sehingga keystore rilis tetap jauh lebih disarankan).
+If the secrets are not set, the workflow falls back to building a Debug APK with a cached `~/.android/debug.keystore` (GitHub Actions caches expire after inactivity, so a fixed release keystore is recommended for production releases).
 
 ### Via Android Studio
 
-1. Buka folder `android/` di Android Studio dan tunggu Gradle sync.
-2. Sesuaikan `BASE_URL` di `android/app/build.gradle.kts` jika menggunakan domain sendiri.
-3. Jalankan **Build → Generate Signed App Bundle / APK** atau **Build APK(s)**.
+1. Open the `android/` directory in Android Studio and wait for Gradle sync.
+2. Update `BASE_URL` in `android/app/build.gradle.kts` if deploying to a custom domain.
+3. Run **Build → Generate Signed App Bundle / APK** or **Build APK(s)**.
 
 ---
 
-## Pintasan Keyboard (Desktop)
+## Keyboard Shortcuts (Desktop)
 
-| Tombol | Fungsi |
+| Key | Action |
 | --- | --- |
 | `Space` | Play / Pause |
-| `Shift` + `→` | Lagu berikutnya |
-| `Shift` + `←` | Lagu sebelumnya |
-| `Esc` | Tutup Driving Mode / Modal / Now Playing |
-| `L` | Ganti tema Gelap / Terang |
+| `Shift` + `→` | Next track |
+| `Shift` + `←` | Previous track |
+| `Esc` | Close Driving Mode / Modal / Now Playing |
+| `L` | Toggle Dark / Light theme |
 | `M` | Mute / Unmute |
-| `P` | Buka / Tutup Widget Mengambang |
+| `P` | Toggle Floating Widget |
 
 ---
 
-## Endpoint API (`server.js`)
+## API Endpoints (`server.js`)
 
-| Endpoint | Metode | Deskripsi |
+| Endpoint | Method | Description |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Katalog beranda, tangga lagu, mood/genre (`?hl=`) |
-| `/api/search`, `/api/suggest` | `GET` | Pencarian & saran kata kunci (`?q=`, `?filter=`, `?hl=`) |
-| `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, detail album/artis/playlist (`?hl=`) |
-| `/api/lyrics` | `GET` | Pengambilan lirik sinkron & teks biasa multi-sumber |
-| `/api/translate` | `POST` | Terjemahan teks/lirik (`target`, `source`, `lines`) |
-| `/api/spotify-import` | `GET` | Membaca metadata publik Spotify dan mencocokkan track ke YouTube Music |
-| `/api/sponsorblock` | `GET` | Daftar segmen non-musik untuk auto-skip |
-| `/api/download-start`, `/api/download-progress` | `GET` | Memulai & memantau konversi MP3 |
-| `/api/thumb`, `/api/resolve` | `GET` | Proxy gambar cover (domain Google/YT) & parser link YT/Spotify |
-| `/api/device-register` | `POST` | Mencatat perangkat Android ke Turso dan mengirim notifikasi Telegram |
-| `/api/admin/devices` | `GET` | Rekap perangkat Android (JSON / `?view=html`, memerlukan `ADMIN_SECRET`) |
+| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Home shelves, charts, and mood/genre categories (`?hl=`) |
+| `/api/search`, `/api/suggest` | `GET` | Catalog search and autocomplete suggestions (`?q=`, `?filter=`, `?hl=`) |
+| `/api/next`, `/api/related`, `/api/browse` | `GET` | Radio queue, related items, and album/artist/playlist details (`?hl=`) |
+| `/api/lyrics` | `GET` | Multi-source synced and plain lyrics lookup |
+| `/api/translate` | `POST` | Text/lyrics translation (`target`, `source`, `lines`) |
+| `/api/spotify-import` | `GET` | Reads public Spotify embed metadata and matches tracks to YouTube Music |
+| `/api/sponsorblock` | `GET` | Non-music segments for auto-skip |
+| `/api/download-start`, `/api/download-progress` | `GET` | Starts and polls third-party MP3 conversion jobs |
+| `/api/thumb`, `/api/resolve` | `GET` | Cover image proxy (Google/YT domains only) and YT/Spotify URL resolver |
+| `/api/device-register` | `POST` | Stores Android device info in Turso and sends Telegram alerts |
+| `/api/admin/devices` | `GET` | Device statistics and table (JSON or `?view=html`, requires `ADMIN_SECRET`) |
 
 ---
 
-## Struktur Proyek
+## Project Structure
 
 ```text
 bre-music/
@@ -208,20 +212,21 @@ bre-music/
 ├── vercel.json
 ├── package.json
 ├── CHANGELOG.md
-└── README.md
+├── README.md
+└── README.id.md
 ```
 
 ---
 
-## Catatan & Keterbatasan
+## Notes & Limitations
 
-- **Ketergantungan pihak ketiga:** katalog dan pemutaran bergantung pada YouTube Music / YouTube IFrame; impor Spotify bergantung pada halaman embed publik Spotify; unduh MP3 bergantung pada ketersediaan konverter eksternal (`loader.to`).
-- **Akurasi lirik:** lagu cover, live, remix, atau rilisan lokal jarang tersedia di database lirik publik sehingga mungkin perlu dicari manual di tab Lirik.
-- **APK di luar Play Store:** pemasangan APK sideload di Android tetap dapat menampilkan peringatan Google Play Protect meskipun sudah ditandatangani dengan keystore rilis. Jika ingin menghindari pemasangan APK, aplikasi bisa dipasang sebagai PWA langsung dari browser.
-- **Data lokal:** karena tidak memakai akun, menghapus data browser atau uninstall aplikasi akan menghapus playlist/riwayat lokal kecuali sudah dicadangkan lewat file Backup JSON.
+- **Third-party dependencies:** catalog and playback depend on YouTube Music and YouTube IFrame; Spotify import depends on public Spotify embed pages; MP3 downloads depend on external converter availability (`loader.to`).
+- **Lyrics coverage:** covers, live recordings, remixes, and obscure releases are often absent from public lyrics databases and may require manual lookup in the Lyrics tab.
+- **Sideloaded APKs:** installing an APK outside Google Play can still trigger Google Play Protect prompts even when signed with a release keystore. To avoid APK installation, install the web app as a PWA from your browser.
+- **Local storage only:** without user accounts, clearing browser storage or uninstalling the app deletes local playlists and history unless exported via Backup JSON beforehand.
 
 ---
 
-## Lisensi
+## License
 
-Bebas digunakan dan dimodifikasi sesuai kebutuhan.
+Free to use and modify.
