@@ -31,15 +31,15 @@
 ## Fitur Utama
 
 ### 1. Multi-Bahasa (48 Bahasa Dunia & Daerah)
-- Mendukung **48 bahasa** termasuk Bahasa Indonesia, English, Bahasa Melayu, Basa Jawa, Basa Sunda, 日本語, 한국어, 中文 (简体/繁體), العربية, हिन्दी, ไทย, Tiếng Việt, Tagalog, Español, Français, Deutsch, Português, Italiano, Русский, Türkçe, dan lainnya.
-- Layout **RTL** otomatis untuk bahasa Arab, Ibrani, Persia, dan Urdu.
-- Tombol pemilih bahasa tersedia langsung di **topbar** (Desktop) dan sudut kanan atas **Home** (Smartphone/APK) lengkap dengan pencarian bahasa, serta rak katalog YouTube Music ikut menyesuaikan (`?hl=`).
+- Mendukung **48 bahasa**: **8 preset terjemahan manual lengkap** (Bahasa Indonesia, English, Bahasa Melayu, 日本語, 한국어, 中文 (简体), Español, العربية — 239 kunci UI) + **40 bahasa terjemahan otomatis** (termasuk Basa Jawa, Basa Sunda, हिन्दी, ไทย, Tiếng Việt, Tagalog, Français, Deutsch, Português, Italiano, Русский, Türkçe, dll.) dengan sumber eksplisit (`source: 'en'`), cache berversi, dan *race-guard*.
+- Layout **RTL** otomatis untuk bahasa Arab, Ibrani, Persia, dan Urdu, serta pemetaan lokal tanggal (`jw → jv`, `tl → fil`, `no → nb`).
+- Tombol pemilih bahasa tersedia langsung di **topbar** (Desktop) dan sudut kanan atas **Home** (Smartphone/APK) lengkap dengan pencarian bahasa — seluruh UI, modal, dan rak katalog YouTube Music (`?hl=`) langsung berubah sesuai bahasa terpilih.
 
-### 2. Lirik Sinkron, Terjemahan 48 Bahasa, Geser Timing & Share Lyrics Card
-- **7 Strategi & Sumber Lirik:** YouTube Music (resolve otomatis via `videoId`/`browseId`), **LRCLIB**, **NetEase Cloud Music**, **KuGou Music**, **Textyl**, **lyrics.ovh**, serta **Deezer Canonical Resolver** untuk membersihkan judul OST/cover/remix panjang.
+### 2. Lirik Sinkron Terverifikasi, Terjemahan 48 Bahasa, Geser Timing & Share Lyrics Card
+- **Pencocokan Lirik Terverifikasi:** menggabungkan **YouTube Music** (resolve otomatis via `videoId`/`browseId`), **LRCLIB**, **NetEase Cloud Music**, **KuGou Music**, **lyrics.ovh**, serta **Deezer Canonical Resolver** — dilengkapi validasi ketat artis, durasi, cross-check teks YouTube Music, dan parser LRC multi-timestamp agar lirik selalu akurat sesuai lagu.
 - **Geser Timing Lirik (`-0.5s` / `+0.5s` / Reset):** selaraskan lirik sinkron jika intro video sedikit berbeda — tersimpan otomatis per lagu.
 - **Share Lyrics Card (ala Spotify):** pilih 1–5 baris lirik favorit di tab Lirik → dirender menjadi kartu estetik `1080×1350` PNG (gradien warna cover album + cover + terjemahan + badge Bre Music) siap diunduh atau dibagikan ke IG Story / WhatsApp Status.
-- **Pencarian Lirik Manual:** kolom pencarian langsung di tab Lirik jika video non-resmi/remix tidak ketemu otomatis.
+- **Cari / Ganti Lirik Manual:** tombol pencarian manual langsung di tab Lirik jika lagu cover/remix/non-resmi perlu dicocokkan ulang.
 - **Mode Karaoke** + **Terjemahan Lirik 48 Bahasa** langsung di bawah setiap baris asli.
 
 ### 3. Pemutar Pro: Anti-Macet, Crossfade, A–B Loop, Equalizer, Visualizer & Mode Berkendara
@@ -57,12 +57,14 @@
 - **Custom Cover & Share Playlist Link:** ganti sampul playlist lokal dari galeri dan bagikan playlist via tautan `#/sharepl/...` agar teman bisa langsung pratinjau, putar, & simpan dalam 1 tap.
 - **Bre Wrapped (Kartu Statistik):** buat & unduh/bagikan kartu visual `1080×1350` PNG berisi total putar, total menit, Top 5 Artis, dan Top 5 Lagu dari **Library → Stats**.
 
-### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.0.0`)
+### 5. Pengalaman Smartphone & Aplikasi Android Native (`v1.1.0`)
+- **Tema Gelap & Terang Menyeluruh:** sinkron penuh antara halaman utama, *Now Playing*, *miniplayer*, *Driving Mode*, jendela PiP, *splash screen*, hingga warna *status bar* & *navigation bar* Android native (`BreAndroid.setTheme`).
 - **Gestur Mobile:** geser cover album **kiri/kanan** untuk Next/Prev, geser *Now Playing* ke **bawah** untuk minimize, **Pull-to-Refresh** di bagian atas halaman, dan anti pinch-zoom agar layar tetap stabil.
 - **Kontrol Lock Screen & Headset/TWS:** `MediaSessionCompat` + `MediaStyle` Notification lengkap dengan cover album & tombol Previous / Play-Pause / Next / Tutup.
 - **Auto-Pause Saat Headset / TWS Terputus:** otomatis mem-pause musik (`ACTION_AUDIO_BECOMING_NOISY`) saat kabel headset dicabut atau Bluetooth TWS terputus.
 - **Home Screen Widget Android:** widget pemutar mini langsung di layar utama HP Android (cover, judul, artis, Previous / Play-Pause / Next).
-- **In-App Check Update & Auto-Download APK dari GitHub:** aplikasi otomatis mengecek **GitHub Releases** saat dibuka (dan punya tombol manual **Cek Update** di Library & menu `⋮`). Jika ada versi lebih baru, pengguna cukup klik **Unduh & Pasang** → APK otomatis diunduh dengan progress bar langsung di dalam aplikasi dan membuka installer Android!
+- **In-App Update & Auto-Download APK dari GitHub:** aplikasi otomatis mengecek **GitHub Releases** saat dibuka (dan punya tombol manual **Update** di Koleksi & menu `⋮`). Jika ada versi lebih baru, pengguna cukup klik **Unduh & Pasang** → APK otomatis diunduh dengan progress bar langsung di dalam aplikasi dan membuka installer Android.
+- **Pencatatan Device Android (Turso + Telegram):** otomatis mencatat perangkat saat install pertama, update versi APK, dan *heartbeat* 24 jam (menggunakan UUID `install_id` lokal tanpa izin sensitif) ke database **Turso** + mengirim notifikasi real-time ke **Telegram** hanya untuk install baru dan update versi, lengkap dengan dashboard rekap admin.
 - **Install PWA 1-Tap** (`beforeinstallprompt`, 0 peringatan Play Protect).
 
 ---
@@ -107,7 +109,17 @@ vercel --prod
 
 Atau lewat dashboard Vercel: **Add New Project → Import Git Repository → pilih repo Bre Music → Deploy**.
 
-> *(Opsional)* Tambahkan environment variable `LOADER_API_KEY` di Vercel bila layanan konverter MP3 memintanya.
+### Environment Variables Opsional (Vercel Dashboard → Settings → Environment Variables)
+
+| Variable | Fungsi |
+| --- | --- |
+| `TURSO_DATABASE_URL` | URL database SQLite gratis di [turso.tech](https://turso.tech) (`libsql://nama-db.turso.io`) untuk mencatat perangkat Android |
+| `TURSO_AUTH_TOKEN` | Token Read & Write dari dashboard Turso |
+| `TELEGRAM_BOT_TOKEN` | Token bot dari `@BotFather` untuk notifikasi install baru & update APK |
+| `TELEGRAM_CHAT_ID` | Chat ID pribadi atau grup Telegram (`-100...`) tujuan notifikasi |
+| `TELEGRAM_THREAD_ID` | *(Opsional)* ID topic bila menggunakan grup forum Telegram |
+| `ADMIN_SECRET` | Kata sandi untuk membuka rekap perangkat di `/api/admin/devices?key=<SECRET>&view=html` (atau format JSON tanpa `&view=html`) |
+| `LOADER_API_KEY` | *(Opsional)* API key bila layanan konverter MP3 memintanya |
 
 ---
 
@@ -134,7 +146,7 @@ Menggunakan **Signed Release APK** (`debuggable=false`, R8 minified, dan ditanda
 4. **Push ke `main`** atau jalankan tab **Actions → Build Android APK → Run workflow**.
    - Jika 4 secrets terisi → otomatis membangun **`BreMusic-Release-APK`** (`BreMusic-release.apk`).
    - Jika secrets belum diisi → otomatis fallback membangun **`BreMusic-Debug-APK`** (`BreMusic-debug.apk`).
-   - Workflow juga otomatis mempublikasikan APK ke **GitHub Releases** (`v<versionName>`) dan menanamkan URL repo GitHub kamu ke APK, sehingga fitur **Cek Update & Unduh Otomatis** di dalam aplikasi Android langsung bekerja setiap kali kamu menaikkan `versionName` di `android/app/build.gradle.kts`!
+   - Workflow menanamkan URL repo GitHub kamu (`GITHUB_REPOSITORY`) ke APK dan otomatis menerbitkan file APK ke **GitHub Releases** (`v<versionName>`) lengkap dengan catatan rilis dari `CHANGELOG.md`, sehingga tombol **Update** di dalam aplikasi Android langsung bekerja setiap kali kamu menaikkan `versionName` di `android/app/build.gradle.kts`.
 
 > **Alternatif 0 Peringatan Play Protect:** buka **[bre-music.vercel.app](https://bre-music.vercel.app)** di Chrome / Brave Android lalu klik tombol **App / Install** (atau menu **⋮ → Install app**).
 
@@ -152,13 +164,15 @@ Menggunakan **Signed Release APK** (`debuggable=false`, R8 minified, dan ditanda
 | --- | --- | --- |
 | `/api/home`, `/api/charts`, `/api/moods` | `GET` | Katalog beranda, tangga lagu, mood/genre (mendukung `?hl=`) |
 | `/api/search`, `/api/suggest` | `GET` | Pencarian katalog & saran otomatis (mendukung `?hl=` & `?filter=`) |
-| `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, halaman album/artis/playlist |
-| `/api/lyrics` | `GET` | Lirik sinkron & teks biasa (YTM, LRCLIB, NetEase, KuGou, Textyl, OVH, Deezer) |
-| `/api/translate` | `POST` | Terjemahan lirik & UI ke 48 bahasa dengan deduplikasi & cache |
+| `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, halaman album/artis/playlist (mendukung `?hl=`) |
+| `/api/lyrics` | `GET` | Lirik sinkron & teks biasa terverifikasi (YTM, LRCLIB, NetEase, KuGou, lyrics.ovh, Deezer) |
+| `/api/translate` | `POST` | Terjemahan lirik & UI ke 48 bahasa (mendukung `source` eksplisit, deduplikasi & cache) |
 | `/api/spotify-import` | `GET` | Import playlist/album/lagu publik Spotify & pencocokan ke YouTube Music |
 | `/api/sponsorblock` | `GET` | Segmen intro/sponsor untuk auto-skip |
 | `/api/download-start`, `/api/download-progress` | `GET` | Konversi & unduh MP3 |
-| `/api/thumb`, `/api/resolve` | `GET` | Proxy cover album (CORS-safe) & resolver link YouTube Music / YouTube / Spotify |
+| `/api/thumb`, `/api/resolve` | `GET` | Proxy cover album (CORS-safe, domain ketat) & resolver link YouTube Music / YouTube / Spotify |
+| `/api/device-register` | `POST` | Registrasi & heartbeat perangkat Android ke Turso + notifikasi Telegram (install & update) |
+| `/api/admin/devices` | `GET` | Rekap statistik & daftar perangkat Android (JSON atau `?view=html`, diproteksi `ADMIN_SECRET`) |
 
 ---
 
@@ -166,10 +180,25 @@ Menggunakan **Signed Release APK** (`debuggable=false`, R8 minified, dan ditanda
 
 ```text
 bre-music/
-├── public/                                  # Frontend SPA + PWA (HTML, CSS, JS, icon)
-│   ├── index.html                           # Markup, Driving Mode, Visualizer, PWA & <audio>
-│   ├── app.js                               # SPA, YTM + Offline + ID3, EQ, Crossfade, A-B, Cards
+├── public/                                  # Frontend SPA + PWA modular (zero-bundler)
+│   ├── index.html                           # Markup, Driving Mode, Visualizer, PWA & 14 skrip modul
+│   ├── app.js                               # Entry point: binding kontrol, shortcut keyboard, SW & boot
 │   ├── styles.css                           # Tema gelap/terang, responsif & animasi mobile
+│   ├── js/                                  # Modul frontend terpisah
+│   │   ├── core.js                          # Helper DOM, API + injeksi ?hl=, tema, toast & storage
+│   │   ├── i18n.js                          # 48 bahasa (8 preset lengkap + 40 auto-translate) & modal bahasa
+│   │   ├── library.js                       # Favorit, playlist lokal, riwayat, IndexedDB Offline & ID3v2
+│   │   ├── player.js                        # YouTube IFrame, audio offline, watchdog, crossfade & EQ
+│   │   ├── lyrics.js                        # Lirik sinkron, multi-timestamp LRC, offset, karaoke & manual search
+│   │   ├── ui.js                            # Now Playing, antrian, rekomendasi terkait & aksen cover
+│   │   ├── router.js                        # SPA router, navigasi & sidebar koleksi
+│   │   ├── modals.js                        # Menu lagu, sleep timer, EQ, A–B loop, Lyrics Card & Bre Wrapped
+│   │   ├── widgets.js                       # Floating widget / PiP, Driving Mode, visualizer & gestur mobile
+│   │   └── views/                           # Modul halaman SPA
+│   │       ├── home.js                      # Halaman Beranda, Tangga Lagu, Moods & Browse
+│   │       ├── search.js                    # Halaman Pencarian, saran otomatis & riwayat pencarian
+│   │       ├── library.js                   # Halaman Koleksi, Offline, Stats, Playlist lokal & share link
+│   │       └── import-backup.js             # Import YT/Spotify & Backup/Restore JSON
 │   ├── manifest.webmanifest                 # Konfigurasi PWA Bre Music
 │   ├── sw.js                                # Service worker ringan (network pass-through)
 │   └── icon-512.png / logo-mark.png / ...   # Set lengkap ikon Bre Music (32px–512px)
@@ -177,20 +206,20 @@ bre-music/
 │   ├── build.gradle.kts                     # Konfigurasi Gradle proyek
 │   ├── settings.gradle.kts                  # Pengaturan modul & repositori
 │   └── app/
-│       ├── build.gradle.kts                 # Config APK (v1.0.0, minSdk 24, targetSdk 35, Auto-Update)
+│       ├── build.gradle.kts                 # Config APK (v1.1.0, minSdk 24, targetSdk 35, Auto-Update)
 │       └── src/main/
 │           ├── AndroidManifest.xml          # Izin, FileProvider, Foreground Service & Home Widget
 │           ├── java/com/bremusic/app/
-│           │   ├── MainActivity.kt          # WebView, EQ, Media bridge, IME & In-App APK Updater
+│           │   ├── MainActivity.kt          # WebView, EQ, Theme/Media bridge, IME, Updater & Device Register
 │           │   ├── BackgroundWebView.kt     # Menjaga audio aktif saat layar mati/background
 │           │   ├── MusicPlaybackService.kt  # Foreground Service, MediaSession & TWS noisy auto-pause
 │           │   └── BreMusicWidgetProvider.kt# Home Screen Widget Android (4×1 resizable)
-│           └── res/                         # Layout, widget, file_paths, ikon media, & mipmap
+│           └── res/                         # Layout, widget, backup/file_paths XML, ikon media & mipmap
 ├── .github/workflows/
-│   ├── ci.yml                               # Static check JS & validasi JSON
-│   └── build-apk.yml                        # Auto-build APK & publish ke GitHub Releases
+│   ├── ci.yml                               # Static check seluruh JS (`server.js`, `public/app.js`, `public/js/**`) & JSON
+│   └── build-apk.yml                        # Auto-build Signed Release / Debug APK
 ├── api/index.js                             # Entry serverless Vercel
-├── server.js                                # Server Express API proxy
+├── server.js                                # Server Express API proxy, lirik, translate & Turso/Telegram tracker
 ├── vercel.json                              # Konfigurasi routing & build Vercel
 ├── package.json                             # Metadata & dependensi (`bre-music`)
 └── README.md

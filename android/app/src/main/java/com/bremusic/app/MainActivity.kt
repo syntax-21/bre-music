@@ -54,6 +54,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
+import java.util.UUID
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -75,6 +77,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingInstallApk: File? = null
     @Volatile private var updateBusy = false
     @Volatile private var updateCancelled = false
+    @Volatile private var deviceRegBusy = false
 
     private val allowedHost: String by lazy {
         Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase()
@@ -156,9 +159,11 @@ class MainActivity : AppCompatActivity() {
         setupBackNavigation()
         requestNotificationPermissionIfNeeded()
         checkForUpdates(manual = false)
+        registerAndroidDevice()
 
         retryButton.setOnClickListener {
             offlineView.visibility = View.GONE
+            registerAndroidDevice()
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
                 webView.loadUrl(BuildConfig.BASE_URL)
             } else {
@@ -249,6 +254,78 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun registerAndroidDevice() {
+        if (deviceRegBusy) return
+        val base = BuildConfig.BASE_URL.trim().trimEnd('/')
+        if (base.isBlank()) return
+
+        val prefs = getSharedPreferences("bre_device_prefs", Context.MODE_PRIVATE)
+        var installId = prefs.getString("install_id", null).orEmpty()
+        if (installId.isBlank()) {
+            installId = UUID.randomUUID().toString()
+            prefs.edit().putString("install_id", installId).apply()
+        }
+
+        val currentVer = "${BuildConfig.VERSION_NAME}#${BuildConfig.VERSION_CODE}"
+        val registeredVer = prefs.getString("registered_version", "").orEmpty()
+        val lastHeartbeat = prefs.getLong("last_heartbeat_ms", 0L)
+        val now = System.currentTimeMillis()
+        val dayMs = 24L * 60L * 60L * 1000L
+
+        val event = when {
+            registeredVer.isBlank() -> "install"
+            registeredVer != currentVer -> "update"
+            now - lastHeartbeat >= dayMs -> "heartbeat"
+            else -> return
+        }
+
+        val dm = resources.displayMetrics
+        val payload = JSONObject().apply {
+            put("installId", installId)
+            put("event", event)
+            put("manufacturer", Build.MANUFACTURER.orEmpty())
+            put("brand", Build.BRAND.orEmpty())
+            put("model", Build.MODEL.orEmpty())
+            put("device", Build.DEVICE.orEmpty())
+            put("androidVersion", Build.VERSION.RELEASE.orEmpty())
+            put("sdkInt", Build.VERSION.SDK_INT)
+            put("appVersion", BuildConfig.VERSION_NAME)
+            put("versionCode", BuildConfig.VERSION_CODE)
+            put("locale", Locale.getDefault().toLanguageTag())
+            put("screen", "${dm.widthPixels}x${dm.heightPixels}")
+        }.toString()
+
+        deviceRegBusy = true
+        thread {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = (URL("$base/api/device-register").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("User-Agent", "BreMusic/${BuildConfig.VERSION_NAME}")
+                }
+                conn.outputStream.use { os ->
+                    os.write(payload.toByteArray(Charsets.UTF_8))
+                }
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    prefs.edit()
+                        .putString("registered_version", currentVer)
+                        .putLong("last_heartbeat_ms", System.currentTimeMillis())
+                        .apply()
+                }
+            } catch (_: Exception) {
+                // Offline or transient error: keep flags untouched so it retries next launch
+            } finally {
+                try { conn?.disconnect() } catch (_: Exception) {}
+                deviceRegBusy = false
+            }
+        }
+    }
+
     private fun isNewerVersion(latestRaw: String, currentRaw: String): Boolean {
         val a = latestRaw.removePrefix("v").removePrefix("V").split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
         val b = currentRaw.removePrefix("v").removePrefix("V").split(".").map { it.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }
@@ -267,7 +344,7 @@ class MainActivity : AppCompatActivity() {
         if (url.isBlank()) {
             if (manual) {
                 runOnUiThread {
-                    Toast.makeText(this, "Build APK via GitHub Actions untuk mengaktifkan Cek Update otomatis", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Build APK via GitHub Actions untuk mengaktifkan Update otomatis", Toast.LENGTH_LONG).show()
                 }
             }
             return
@@ -861,7 +938,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applySystemBarTheme(isLight: Boolean) {
+        val bgColor = if (isLight) Color.parseColor("#EBEBEB") else Color.BLACK
+        @Suppress("DEPRECATION")
+        window.statusBarColor = bgColor
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = bgColor
+        webView.setBackgroundColor(bgColor)
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.isAppearanceLightStatusBars = isLight
+        controller.isAppearanceLightNavigationBars = isLight
+    }
+
     inner class BreAndroidBridge {
+        @JavascriptInterface
+        fun setTheme(theme: String) {
+            val isLight = theme.equals("light", ignoreCase = true)
+            runOnUiThread { applySystemBarTheme(isLight) }
+        }
+
         @JavascriptInterface
         fun getAppVersion(): String = BuildConfig.VERSION_NAME
 

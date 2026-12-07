@@ -1,0 +1,915 @@
+/* Bre Music — Player state, YouTube IFrame / local audio dual engine, queue, watchdog, SponsorBlock & download */
+
+/* ================= player state ================= */
+const Player = {
+  yt: null,
+  ready: false,
+  queue: [],
+  index: -1,
+  shuffle: false,
+  repeat: 0, // 0 none, 1 all, 2 one
+  lyrics: { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' },
+  lyricsLang: store.get('lyrics_tl', ''),
+  lyricsBrowseId: null,
+  lyricsBrowseFor: null,
+  relatedBrowseId: null,
+  sleepTimer: null,
+  speed: 1,
+  sbSegments: [],
+  sbEnabled: store.get('sb_on', true),
+  autoplay: store.get('autoplay', true), // when on, a radio queue is built after the current song
+  hq: store.get('yt_hq', false), // false = adaptive YouTube Music audio, true = YouTube max quality
+  quality: 'default',
+  muted: store.get('muted', false),
+  preMuteVol: store.get('vol', 100), // volume to restore after unmute
+  cued: false,
+  context: '', // human label of where the queue came from (e.g. "Liked Songs")
+  wantPlay: false, // true while the user intends playback; false after an explicit pause
+  pipResumeTries: 0, // capped retries to resume a background-blocked play
+  _lastCur: 0,
+  _stuckSince: 0,
+  _stallStep: 0,
+  _lastPauseRetry: 0,
+  _pauseRetries: 0,
+  _errRetries: 0,
+  pending: null, // song shown in Now Playing while previous track keeps playing
+  loadId: 0,
+  get current() { return this.queue[this.index] || null; },
+};
+
+/* Playback uses the official YouTube IFrame.
+   Default: adaptive YouTube Music audio (no forced hd720 lock, prevents mobile stalls).
+   Quality ON: YouTube max (1080p–4K) for the highest audio bitrate. */
+const QUALITY_RANK = ['highres', 'hd2160', 'hd1440', 'hd1080', 'hd720', 'large', 'medium', 'small', 'tiny'];
+const qualityRank = (q) => { const i = QUALITY_RANK.indexOf(q); return i < 0 ? 99 : i; };
+function bestQuality() {
+  if (!Player.yt || !Player.ready || !Player.yt.getAvailableQualityLevels) return 'highres';
+  const levels = Player.yt.getAvailableQualityLevels() || [];
+  return QUALITY_RANK.find((q) => levels.includes(q)) || levels[0] || 'highres';
+}
+function suggestedQuality() { return Player.hq ? 'highres' : 'default'; }
+function applyPlaybackQuality() {
+  if (!Player.yt || !Player.ready) return;
+  if (Player.hq) {
+    const best = bestQuality();
+    Player.quality = best;
+    try { Player.yt.setSize(1920, 1080); } catch {}
+    try { Player.yt.setPlaybackQuality(best); } catch {}
+  } else {
+    // Adaptive bitrate: let YouTube smoothly step down on mobile 4G/flaky networks instead of stalling.
+    Player.quality = 'default';
+    try { Player.yt.setSize(320, 180); } catch {}
+    try { Player.yt.setPlaybackQuality('default'); } catch {}
+  }
+}
+function updateQualityButton() {
+  const btn = $('#np-quality');
+  if (!btn) return;
+  btn.classList.toggle('on', !!Player.hq);
+  const span = btn.querySelector('span');
+  if (span) span.textContent = Player.hq ? t('quality_max') : t('quality');
+  btn.title = Player.hq
+    ? `${t('quality')} · ${t('quality_max')}`
+    : `${t('quality')} · ${t('quality_ytm')}`;
+  document.body.classList.toggle('hq-audio', !!Player.hq);
+  syncNpMore();
+}
+function toggleQuality() {
+  Player.hq = !Player.hq;
+  store.set('yt_hq', Player.hq);
+  updateQualityButton();
+  toast(Player.hq ? 'YouTube max quality' : 'YouTube Music audio');
+  if (Player.cued || isOfflineSong() || !Player.yt || !Player.ready || !Player.current) {
+    applyPlaybackQuality();
+    return;
+  }
+  const t = (Player.yt.getCurrentTime && Player.yt.getCurrentTime()) || 0;
+  Player.yt.loadVideoById({
+    videoId: Player.current.videoId,
+    startSeconds: t,
+    suggestedQuality: suggestedQuality(),
+  });
+  applyPlaybackQuality();
+  setTimeout(applyPlaybackQuality, 400);
+  setTimeout(applyPlaybackQuality, 1600);
+}
+
+window.onYouTubeIframeAPIReady = () => {
+  Player.yt = new YT.Player('yt-player', {
+    height: '320', width: '180',
+    host: 'https://www.youtube.com',
+    playerVars: {
+      playsinline: 1,
+      controls: 0,
+      disablekb: 1,
+      origin: location.origin,
+      modestbranding: 1,
+      rel: 0,
+      iv_load_policy: 3,
+      fs: 0,
+    },
+    events: {
+      onReady: () => {
+        Player.ready = true;
+        applyVolumeUI(); // apply saved volume, honoring mute state
+        applyPlaybackQuality();
+        try {
+          const iframe = Player.yt.getIframe && Player.yt.getIframe();
+          if (iframe) iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+        } catch {}
+      },
+      onStateChange: (e) => {
+        if (e.data === YT.PlayerState.ENDED) {
+          try {
+            const vid = Player.yt.getVideoData && Player.yt.getVideoData().video_id;
+            if (vid && Player.current && vid !== Player.current.videoId) return;
+          } catch {}
+          Player._stuckSince = 0;
+          Player._stallStep = 0;
+          nextTrack(true);
+        }
+        if (e.data === YT.PlayerState.PLAYING) {
+          setTimeout(maybeRetryLyrics, 600);
+          if (Player.hq) applyPlaybackQuality();
+          Player.pipResumeTries = 0;
+          Player._pauseRetries = 0;
+          Player._errRetries = 0;
+          Player._stuckSince = 0;
+          Player._stallStep = 0;
+        }
+        document.body.classList.toggle('paused', e.data !== YT.PlayerState.PLAYING);
+        renderPlayButtons();
+        syncPipVideo(); // keep the system PiP play/pause icon in step with the music
+      },
+      onPlaybackQualityChange: (e) => {
+        if (!Player.hq) return;
+        const best = bestQuality();
+        if (e.data && qualityRank(e.data) > qualityRank(best)) applyPlaybackQuality();
+      },
+      onError: (e) => {
+        const code = e && e.data;
+        // Transient HTML5 / decoder glitch (2 or 5): retry once from current timestamp before skipping.
+        if ((code === 2 || code === 5) && Player.current && Player._errRetries < 1) {
+          Player._errRetries++;
+          const cur = (Player.yt && Player.yt.getCurrentTime && Player.yt.getCurrentTime()) || 0;
+          try {
+            Player.yt.loadVideoById({ videoId: Player.current.videoId, startSeconds: Math.max(0, cur), suggestedQuality: suggestedQuality() });
+            Player.yt.playVideo();
+            return;
+          } catch {}
+        }
+        Player._errRetries = 0;
+        toast('Track unavailable, skipping…');
+        setTimeout(() => nextTrack(true), 800);
+      },
+    },
+  });
+};
+(() => { const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(s); })();
+
+function playSong(song, queue = null, index = null, context = '') {
+  if (!song || !song.videoId) return;
+  song = normalizeSong(song);
+  Player.cued = false;
+  Player.pending = null;
+  Player.context = context || '';
+  Player._npDismissed = false; // explicit new playback — allow the desktop panel to show
+  if (queue) {
+    Player.queue = queue.map((q) => ({ ...normalizeSong(q), _user: false }));
+    let idx = index ?? queue.findIndex((q) => q.videoId === song.videoId);
+    if (!Number.isFinite(idx) || idx < 0) idx = 0;
+    Player.index = idx;
+  } else { Player.queue = [{ ...song, _user: false }]; Player.index = 0; }
+  startCurrent();
+  if (!queue || queue.length <= 1) fetchQueue(song); // build radio queue
+}
+
+function userQueueCount() {
+  return Player.queue.filter((q, i) => i > Player.index && q._user).length;
+}
+function alreadyQueued(videoId) {
+  return Player.queue.some((q, i) => i > Player.index && q._user && q.videoId === videoId);
+}
+function queueSong(song, playNext = false) {
+  if (!song || !song.videoId) return;
+  const s = { ...normalizeSong(song), _user: true };
+  if (!Player.current) { playSong(s); return; }
+  if (!playNext && alreadyQueued(song.videoId)) {
+    toast('Already in your queue');
+    renderQueue();
+    return;
+  }
+  if (playNext) {
+    Player.queue.splice(Player.index + 1, 0, s);
+    toast('Playing next');
+  } else {
+    let i = Player.index + 1;
+    while (i < Player.queue.length && Player.queue[i]._user) i++;
+    Player.queue.splice(i, 0, s);
+    toast('Added to your queue');
+  }
+  renderQueue();
+}
+function removeQueued(i) {
+  if (i === Player.index || i < 0 || i >= Player.queue.length) return;
+  if (i < Player.index) Player.index--;
+  Player.queue.splice(i, 1);
+  renderQueue();
+}
+function clearUserQueue() {
+  Player.queue = Player.queue.filter((q, i) => i <= Player.index || !q._user);
+  renderQueue();
+  toast('Queue cleared');
+}
+function slimSong(s) {
+  if (!s || !s.videoId) return null;
+  return {
+    videoId: s.videoId,
+    _offlineId: s._offlineId || undefined,
+    title: s.title || '',
+    artist: s.artist || s.subtitle || '',
+    thumbnail: s.thumbnail || '',
+    duration: s.duration || '',
+    playlistId: s.playlistId || '',
+    _user: !!s._user,
+  };
+}
+function persistQueue() {
+  try {
+    if (!Player.queue.length) {
+      localStorage.removeItem('smw_qstate');
+      return;
+    }
+    const q = Player.queue.map(slimSong).filter(Boolean).slice(0, 80);
+    store.set('qstate', {
+      queue: q,
+      index: Math.min(Math.max(0, Player.index), q.length - 1),
+      shuffle: !!Player.shuffle,
+      repeat: Player.repeat || 0,
+      speed: Player.speed || 1,
+      context: Player.context || '',
+    });
+  } catch {}
+}
+function restoreQueue() {
+  const st = store.get('qstate', null);
+  if (!st || !Array.isArray(st.queue) || !st.queue.length) return false;
+  Player.queue = st.queue.map((s) => ({ ...normalizeSong(s), _user: !!s._user }));
+  Player.index = Math.min(Math.max(0, Number(st.index) || 0), Player.queue.length - 1);
+  Player.shuffle = !!st.shuffle;
+  Player.repeat = (st.repeat === 1 || st.repeat === 2) ? st.repeat : 0;
+  if (typeof st.speed === 'number' && st.speed > 0) Player.speed = st.speed;
+  Player.context = typeof st.context === 'string' ? st.context : '';
+  Player.cued = true;
+  Player.pending = null;
+  const s = Player.current;
+  if (!s) return false;
+  const loadId = ++Player.loadId;
+  if (!isOfflineSong(s)) {
+    const tryCue = () => {
+      if (loadId !== Player.loadId) return;
+      if (!Player.ready) return setTimeout(tryCue, 300);
+      try {
+        Player.yt.cueVideoById({ videoId: s.videoId, suggestedQuality: suggestedQuality() });
+        Player.yt.setPlaybackRate(Player.speed);
+      } catch {}
+    };
+    tryCue();
+  }
+  renderNowPlaying();
+  renderQueue();
+  updateLikeButtons();
+  renderPlayButtons();
+  $('#miniplayer').classList.remove('hidden');
+  document.body.classList.add('has-player', 'paused');
+  document.title = `${s.title} • Bre Music`;
+  applyTint(s.videoId || s.title);
+  const shOn = Player.shuffle;
+  $('#mini-shuffle') && $('#mini-shuffle').classList.toggle('on', shOn);
+  $('#np-shuffle') && $('#np-shuffle').classList.toggle('on', shOn);
+  const on = Player.repeat > 0;
+  const ic = icon(Player.repeat === 2 ? 'i-repeat-1' : 'i-repeat');
+  [$('#mini-repeat'), $('#np-repeat')].forEach((b) => {
+    if (!b) return;
+    b.classList.toggle('on', on);
+    b.innerHTML = ic;
+  });
+  const sp = $('#np-speed span');
+  if (sp) sp.textContent = Player.speed + '×';
+  return true;
+}
+function moveQueued(i, dir) {
+  const to = i + dir;
+  if (!Number.isFinite(i) || i <= Player.index || to <= Player.index) return;
+  if (to >= Player.queue.length) return;
+  if (!Player.queue[i] || !Player.queue[i]._user) return;
+  if (!Player.queue[to] || !Player.queue[to]._user) return;
+  const [item] = Player.queue.splice(i, 1);
+  Player.queue.splice(to, 0, item);
+  renderQueue();
+}
+
+const localAudio = () => $('#local-audio');
+let _localObjUrl = null;
+function isOfflineSong(s = Player.current) { return !!(s && s._offlineId); }
+function stopLocalAudio() {
+  const a = localAudio();
+  if (!a) return;
+  try { a.pause(); a.removeAttribute('src'); a.load(); } catch {}
+  if (_localObjUrl) { try { URL.revokeObjectURL(_localObjUrl); } catch {} _localObjUrl = null; }
+}
+function activeCurrentTime() {
+  if (isOfflineSong()) return (localAudio() && localAudio().currentTime) || 0;
+  return (Player.yt && Player.ready && Player.yt.getCurrentTime && Player.yt.getCurrentTime()) || 0;
+}
+function activeDuration() {
+  if (isOfflineSong()) {
+    const d = localAudio() && localAudio().duration;
+    return Number.isFinite(d) ? d : 0;
+  }
+  return (Player.yt && Player.ready && Player.yt.getDuration && Player.yt.getDuration()) || 0;
+}
+function activeIsPlaying() {
+  if (isOfflineSong()) {
+    const a = localAudio();
+    return !!(a && !a.paused && !a.ended);
+  }
+  return !!(Player.yt && Player.ready && Player.yt.getPlayerState && Player.yt.getPlayerState() === YT.PlayerState.PLAYING);
+}
+function activeSeekTo(sec) {
+  const tSec = Math.max(0, Number(sec) || 0);
+  if (isOfflineSong()) {
+    const a = localAudio();
+    if (a) a.currentTime = tSec;
+    return;
+  }
+  if (Player.yt && Player.ready) { try { Player.yt.seekTo(tSec, true); } catch {} }
+}
+
+let _lastAndroidMediaKey = '';
+function syncAndroidMedia() {
+  if (!window.BreAndroid || typeof window.BreAndroid.updateMediaState !== 'function') return;
+  const s = Player.current;
+  if (!s) return;
+  const title = displayTitle(s.title) || s.title || 'Bre Music';
+  const artist = s.artist || s.subtitle || '';
+  const artUrl = s.thumbnail && String(s.thumbnail).startsWith('http') ? s.thumbnail : '';
+  const playing = activeIsPlaying();
+  const key = `${title}|${artist}|${artUrl}|${playing}`;
+  if (key === _lastAndroidMediaKey) return;
+  _lastAndroidMediaKey = key;
+  try { window.BreAndroid.updateMediaState(title, artist, artUrl, playing); } catch {}
+}
+
+window.__breMediaCmd = (cmd) => {
+  if (cmd === 'play') userPlay();
+  else if (cmd === 'pause') userPause();
+  else if (cmd === 'toggle') togglePlay();
+  else if (cmd === 'next') nextTrack(false);
+  else if (cmd === 'prev') prevTrack();
+};
+
+function startCurrent() {
+  Player.cued = false;
+  Player.pending = null;
+  Player.abLoop = { a: null, b: null };
+  Player._cfAdvancing = false;
+  syncAbLoopPill();
+  const s = Player.current;
+  if (!s) return;
+  const loadId = ++Player.loadId;
+
+  if (isOfflineSong(s)) {
+    if (Player.yt && Player.ready) { try { Player.yt.pauseVideo(); } catch {} }
+    stopLocalAudio();
+    Player.wantPlay = true;
+    (async () => {
+      try {
+        const rec = await OfflineDB.get(s._offlineId);
+        if (loadId !== Player.loadId) return;
+        if (!rec || !rec.blob) { toast('File offline tidak ditemukan'); return; }
+        const a = localAudio();
+        if (!a) return;
+        _localObjUrl = URL.createObjectURL(rec.blob);
+        a.src = _localObjUrl;
+        a.playbackRate = Player.speed || 1;
+        const vol = Player.muted ? 0 : Number(store.get('vol', 100));
+        a.volume = Math.max(0, Math.min(1, vol / 100));
+        ensureOfflineAnalyser();
+        await a.play();
+        document.body.classList.remove('paused');
+        renderPlayButtons();
+      } catch {
+        toast('Gagal memutar file offline');
+      }
+    })();
+  } else {
+    stopLocalAudio();
+    const tryPlay = () => {
+      if (loadId !== Player.loadId) return;
+      if (!Player.ready) return setTimeout(tryPlay, 300);
+      Player.wantPlay = true;
+      Player.pipResumeTries = 0;
+      Player._lastCur = 0;
+      Player._stuckSince = Date.now();
+      Player._stallStep = 0;
+      Player._pauseRetries = 0;
+      Player._errRetries = 0;
+      Player.yt.loadVideoById({ videoId: s.videoId, suggestedQuality: suggestedQuality() });
+      Player.yt.setPlaybackRate(Player.speed);
+      Player.yt.playVideo();
+      if (Player.hq) applyPlaybackQuality();
+    };
+    tryPlay();
+  }
+
+  if (!isOfflineSong(s)) Library.pushHistory(s);
+  Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' };
+  Player._lyricsRetried = false;
+  Player._lyricsDur = 0;
+  lastLyricIdx = -1;
+  syncFloatLyric('');
+  autoOpenNowPlayingDesktop(); // desktop: reveal the side panel when playback starts
+  renderNowPlaying();
+  renderQueue();
+  updateLikeButtons();
+  $('#miniplayer').classList.remove('hidden');
+  document.body.classList.add('has-player');
+  document.title = `${s.title} • Bre Music`;
+  applyTint(s.videoId || s.title);
+  syncAndroidMedia();
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: s.title, artist: s.artist || '',
+      artwork: s.thumbnail ? [{ src: s.thumbnail, sizes: '544x544' }] : [],
+    });
+    const setHandler = (action, fn) => {
+      try { navigator.mediaSession.setActionHandler(action, fn); } catch {} // ignore unsupported actions
+    };
+    setHandler('previoustrack', prevTrack);
+    setHandler('nexttrack', () => nextTrack(false));
+    setHandler('play', userPlay);
+    setHandler('pause', userPause);
+  }
+  // Reset browse IDs BEFORE fetching lyrics so the previous song's browseId never leaks to the new track!
+  Player.relatedBrowseId = null;
+  Player.lyricsBrowseId = null;
+  Player.lyricsBrowseFor = null;
+  loadLyrics(s);
+  if (!isOfflineSong(s)) loadSponsorBlock(s.videoId);
+  else Player.sbSegments = [];
+  $('#related-list').innerHTML = '<div class="loading-note">Loading…</div>';
+  Player._relatedLoaded = false;
+  if (!isOfflineSong(s) && $('#np-related').classList.contains('active') && !$('#nowplaying').classList.contains('hidden')) {
+    setTimeout(() => loadRelated(true), 150);
+  }
+}
+
+async function fetchQueue(song) {
+  const vid = song && song.videoId;
+  const loadId = Player.loadId;
+  Player._queueFetching = true;
+  try {
+    const d = await api(`/api/next?videoId=${encodeURIComponent(song.videoId)}${song.playlistId ? `&playlistId=${encodeURIComponent(song.playlistId)}` : ''}`);
+    if (Player.cued || loadId !== Player.loadId) return;
+    if (!vid || !Player.current || Player.current.videoId !== vid) return;
+    Player.lyricsBrowseId = d.lyricsBrowseId;
+    Player.lyricsBrowseFor = vid;
+    Player.relatedBrowseId = d.relatedBrowseId;
+    // Autoplay off: skip building the radio queue (lyrics/related still load above).
+    if (Player.autoplay && d.queue && d.queue.length > 1) {
+      const current = Player.current;
+      const userUpcoming = Player.queue.filter((q, i) => i > Player.index && q._user);
+      const radio = d.queue
+        .filter((q) => q.videoId && q.videoId !== (current && current.videoId))
+        .filter((q) => !userUpcoming.some((u) => u.videoId === q.videoId))
+        .map((q) => ({ ...normalizeSong(q), artist: q.artist, _user: false }));
+      Player.queue = [current, ...userUpcoming, ...radio].filter(Boolean);
+      Player.index = 0;
+      renderQueue();
+    }
+    if (!Player.lyrics.synced && !Player.lyrics.plain) loadLyrics(Player.current, { silent: true });
+  } catch (e) { console.warn('queue fail', e); }
+  finally {
+    if (loadId === Player.loadId) Player._queueFetching = false;
+  }
+}
+
+function nextTrack(auto) {
+  if (Player.cued) {
+    if (auto) return;
+    togglePlay();
+    return;
+  }
+  if (Player.repeat === 2 && auto) { activeSeekTo(0); userPlay(); return; }
+  if (!Player.queue.length) return;
+  let ni;
+  if (Player.shuffle) {
+    const userNext = Player.queue.findIndex((q, i) => i > Player.index && q._user);
+    if (userNext >= 0) ni = userNext;
+    else {
+      const others = Player.queue.map((_, i) => i).filter((i) => i !== Player.index);
+      if (!others.length) {
+        if (Player.repeat === 1) ni = Player.index;
+        else return;
+      } else ni = others[Math.floor(Math.random() * others.length)];
+    }
+  } else ni = Player.index + 1;
+  if (ni >= Player.queue.length) {
+    if (Player.repeat === 1) ni = 0;
+    else return;
+  }
+  Player.index = ni;
+  startCurrent();
+}
+function prevTrack() {
+  if (Player.cued) { togglePlay(); return; }
+  if (activeCurrentTime() > 4) { activeSeekTo(0); return; }
+  if (Player.index > 0) { Player.index--; startCurrent(); }
+  else activeSeekTo(0);
+}
+/* Explicit intent. userPlay/userPause record what the user wants so the PiP
+   background-resume loop never fights a deliberate pause. */
+function userPlay() {
+  Player.wantPlay = true;
+  Player.pipResumeTries = 0;
+  Player._stuckSince = Date.now();
+  Player._stallStep = 0;
+  Player._pauseRetries = 0;
+  if (isOfflineSong()) {
+    const a = localAudio();
+    if (a) { a.play().catch(() => {}); }
+    document.body.classList.remove('paused');
+    renderPlayButtons();
+    return;
+  }
+  if (!Player.yt || !Player.ready) return;
+  try { Player.yt.playVideo(); } catch {}
+}
+function userPause() {
+  Player.wantPlay = false;
+  if (isOfflineSong()) {
+    const a = localAudio();
+    if (a) { try { a.pause(); } catch {} }
+    document.body.classList.add('paused');
+    renderPlayButtons();
+    return;
+  }
+  if (Player.yt && Player.ready) { try { Player.yt.pauseVideo(); } catch {} }
+}
+function togglePlay() {
+  if (!Player.current) return;
+  if (Player.cued) {
+    const s = Player.current;
+    const hasRadio = Player.queue.some((q, i) => i > Player.index && !q._user);
+    startCurrent();
+    if (!hasRadio && !isOfflineSong(s)) fetchQueue(s);
+    return;
+  }
+  if (activeIsPlaying()) userPause();
+  else userPlay();
+}
+function playPendingSong() {
+  const s = Player.pending;
+  if (!s || !s.videoId) return togglePlay();
+  Player.pending = null;
+  Player.context = ''; // picked a standalone song — no collection context
+  const userUpcoming = Player.queue.filter((q, i) => i > Player.index && q._user);
+  Player.queue = [{ ...normalizeSong(s), _user: false }, ...userUpcoming];
+  Player.index = 0;
+  startCurrent();
+  fetchQueue(s);
+}
+function toggleNowPlayingPlay() {
+  if (isPreviewing()) {
+    playPendingSong();
+    return;
+  }
+  togglePlay();
+}
+
+/* progress loop + playback stall watchdog */
+let _lastTick = null;
+setInterval(() => {
+  if (!Player.current) return;
+  const offline = isOfflineSong();
+  if (!offline && (!Player.yt || !Player.ready || !Player.yt.getDuration)) return;
+  const cur = activeCurrentTime();
+  const state = offline ? (activeIsPlaying() ? 1 : 2) : (Player.yt.getPlayerState ? Player.yt.getPlayerState() : -1);
+  const playing = activeIsPlaying();
+  const now = Date.now();
+  if (playing && _lastTick && !offline) Library.addListenTime(Player.current.videoId, Math.min(2, (now - _lastTick) / 1000));
+  _lastTick = now;
+  const dur = activeDuration();
+
+  // Watchdog (YouTube stream only): recover from sudden buffering stalls or unexpected mobile pauses.
+  if (!offline && Player.wantPlay && !Player.cued) {
+    if (Math.abs(cur - (Player._lastCur || 0)) > 0.15) {
+      Player._lastCur = cur;
+      Player._stuckSince = 0;
+      Player._stallStep = 0;
+      Player._pauseRetries = 0;
+    } else if (state === YT.PlayerState.PAUSED) {
+      // Unexpected pause (WebView / network / audio blip) — retry play smoothly up to 5 times.
+      if (Player._pauseRetries < 5 && now - (Player._lastPauseRetry || 0) >= 1600) {
+        Player._pauseRetries++;
+        Player._lastPauseRetry = now;
+        try { Player.yt.playVideo(); } catch {}
+      }
+    } else if (state === YT.PlayerState.BUFFERING || state === YT.PlayerState.UNSTARTED || playing) {
+      if (!Player._stuckSince) Player._stuckSince = now;
+      const stuckMs = now - Player._stuckSince;
+      if (stuckMs >= 7000 && Player._stallStep === 0) {
+        Player._stallStep = 1;
+        try {
+          Player.yt.seekTo(Math.max(0, cur), true);
+          Player.yt.playVideo();
+        } catch {}
+      } else if (stuckMs >= 14500 && Player._stallStep === 1) {
+        Player._stallStep = 2;
+        toast(t('reconnecting'));
+        try {
+          Player.yt.loadVideoById({
+            videoId: Player.current.videoId,
+            startSeconds: Math.max(0, cur),
+            suggestedQuality: suggestedQuality(),
+          });
+          Player.yt.setPlaybackRate(Player.speed);
+          Player.yt.playVideo();
+        } catch {}
+      } else if (stuckMs >= 25000 && Player._stallStep === 2) {
+        Player._stallStep = 3;
+        if (navigator.onLine) {
+          toast(t('track_stalled_skip'));
+          nextTrack(true);
+        }
+      }
+    }
+  } else {
+    Player._stuckSince = 0;
+    Player._stallStep = 0;
+  }
+  // A-B Loop check
+  if (playing && Player.abLoop && Player.abLoop.a !== null && Player.abLoop.b !== null && cur >= Player.abLoop.b) {
+    activeSeekTo(Player.abLoop.a);
+    return;
+  }
+  // Crossfade smooth volume ramp (respects mute and user saved volume)
+  const cfSec = Number(store.get('crossfade', 0)) || 0;
+  if (playing && cfSec > 0 && dur > cfSec * 2 + 4 && !Player.muted) {
+    const baseVol = Number(store.get('vol', 100)) || 0;
+    const fadeInDur = Math.min(3, cfSec);
+    const rem = dur - cur;
+    let factor = 1;
+    if (cur < fadeInDur) factor = Math.max(0.08, cur / fadeInDur);
+    else if (rem < cfSec) factor = Math.max(0.05, rem / cfSec);
+    if (factor < 1 || Player._cfFaded) {
+      Player._cfFaded = factor < 1;
+      const effVol = Math.round(baseVol * factor);
+      if (offline) {
+        const la = localAudio();
+        if (la) la.volume = Math.max(0, Math.min(1, effVol / 100));
+      } else if (Player.yt && Player.ready) {
+        try { Player.yt.setVolume(effVol); } catch {}
+      }
+    }
+    if (rem <= 0.45 && !Player._cfAdvancing && Player.repeat !== 2) {
+      Player._cfAdvancing = true;
+      nextTrack(true);
+      return;
+    }
+  } else if (Player._cfFaded) {
+    Player._cfFaded = false;
+    applyVolumeUI();
+  }
+  // SponsorBlock auto-skip
+  if (playing && Player.sbEnabled && Player.sbSegments.length) {
+    const seg = Player.sbSegments.find((g) => cur >= g.start && cur < g.end - 0.3);
+    if (seg) {
+      // if the segment runs to (near) the end of the track, don't seek past it —
+      // just advance to the next track instead of landing in dead air
+      if (dur && seg.end >= dur - 1) {
+        nextTrack(true);
+      } else {
+        Player.yt.seekTo(seg.end, true);
+        toast(`⏩ Skipped ${seg.category.replace(/_/g, ' ')} (SponsorBlock)`);
+      }
+    }
+  }
+  const pct = dur ? (cur / dur) * 100 : 0;
+  $('#mini-progress-fill').style.width = pct + '%';
+  const knob = $('.pb-knob');
+  if (knob) knob.style.left = pct + '%';
+  $('#mini-cur').textContent = fmtTime(cur);
+  $('#mini-dur').textContent = fmtTime(dur);
+  if (!isPreviewing() && !seekDragging) {
+    $('#np-range').value = dur ? Math.round((cur / dur) * 1000) : 0;
+    $('#np-cur').textContent = fmtTime(cur);
+    $('#np-dur').textContent = fmtTime(dur);
+  }
+  if (!isPreviewing()) updateLyricHighlight(cur);
+  syncFloatProgress(pct);
+  if (Player.floatOn) drawPipFrame(); // reads current time itself; no arg needed
+}, 400);
+
+function renderPlayButtons() {
+  const actuallyPlaying = activeIsPlaying();
+  const preview = isPreviewing();
+  $('#mini-play').innerHTML = icon(actuallyPlaying ? 'i-pause' : 'i-play');
+  $('#np-play').innerHTML = icon(!preview && actuallyPlaying ? 'i-pause' : 'i-play');
+  const pn = $('#np-playnext');
+  const qa = $('#np-queueadd');
+  if (pn) pn.classList.toggle('hidden', !preview);
+  if (qa) qa.classList.toggle('hidden', !preview);
+  syncFloatWidget();
+  syncAndroidMedia();
+  syncDrivingMode();
+}
+
+/* ================= SponsorBlock / votes / speed / video ================= */
+let sbReqId = 0; // guards against a stale response overwriting a newer song's segments
+async function loadSponsorBlock(videoId) {
+  const myReq = ++sbReqId;
+  Player.sbSegments = [];
+  if (!videoId) return;
+  try {
+    const d = await api(`/api/sponsorblock?videoId=${encodeURIComponent(videoId)}`);
+    // a newer song started while we were fetching — drop this response
+    if (myReq !== sbReqId) return;
+    if (!Player.current || Player.current.videoId !== videoId) return;
+    Player.sbSegments = Array.isArray(d.segments) ? d.segments : [];
+    if (Player.sbSegments.length && Player.sbEnabled) toast(`SponsorBlock: ${Player.sbSegments.length} segment(s) will be skipped`);
+  } catch {}
+}
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+function cycleSpeed() {
+  const i = SPEEDS.indexOf(Player.speed);
+  Player.speed = SPEEDS[(i + 1) % SPEEDS.length];
+  if (Player.yt && Player.ready) Player.yt.setPlaybackRate(Player.speed);
+  const la = localAudio();
+  if (la) la.playbackRate = Player.speed;
+  $('#np-speed span').textContent = Player.speed + '×';
+  persistQueue();
+  toast(`Speed: ${Player.speed}×`);
+}
+function toggleSB() {
+  Player.sbEnabled = !Player.sbEnabled;
+  store.set('sb_on', Player.sbEnabled);
+  $('#np-sb').classList.toggle('on', Player.sbEnabled);
+  syncNpMore();
+  toast(Player.sbEnabled ? 'SponsorBlock on' : 'SponsorBlock off');
+}
+function toggleAutoplay() {
+  Player.autoplay = !Player.autoplay;
+  store.set('autoplay', Player.autoplay);
+  if (Player.autoplay) {
+    // turning on: build a radio queue for the current song if there's none yet
+    const hasRadio = Player.queue.some((q, i) => i > Player.index && !q._user);
+    if (Player.current && !hasRadio && !Player.cued) fetchQueue(Player.current);
+  } else {
+    // turning off: drop upcoming radio tracks, keep the user's manual queue
+    const kept = Player.queue.filter((q, i) => i <= Player.index || q._user);
+    Player.index = kept.indexOf(Player.current);
+    if (Player.index < 0) Player.index = 0;
+    Player.queue = kept;
+    renderQueue();
+  }
+  syncNpMore();
+  toast(Player.autoplay ? 'Autoplay on' : 'Autoplay off');
+}
+
+/* ================= download (via converter service, direct save) ================= */
+const activeDownloads = new Set();
+// carries a user-facing reason so the catch can show it verbatim
+class DownloadError extends Error {}
+function downloadFilename(song) {
+  const t = displayTitle(song && song.title) || 'track';
+  const a = String((song && song.artist) || '').split(',')[0].trim();
+  const raw = (a ? `${a} - ${t}` : t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${raw.slice(0, 80) || 'track'}.mp3`;
+}
+function clickDownload(href, name) {
+  const aEl = document.createElement('a');
+  aEl.href = href;
+  aEl.download = name || '';
+  aEl.target = '_blank';
+  aEl.rel = 'noopener noreferrer';
+  document.body.appendChild(aEl);
+  aEl.click();
+  aEl.remove();
+}
+async function downloadSong(song) {
+  if (!song || !song.videoId) return;
+  if (isOfflineSong(song)) { toast('Lagu ini sudah tersimpan offline di perangkat'); return; }
+  if (activeDownloads.has(song.videoId)) { toast('Already downloading this song…'); return; }
+  activeDownloads.add(song.videoId);
+  toast(`Preparing "${song.title}" (320kbps MP3)…`);
+  try {
+    let st;
+    try {
+      const r = await fetch(`/api/download-start?videoId=${encodeURIComponent(song.videoId)}`);
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        // backend forwards the converter's own reason in `error`
+        throw new DownloadError(body.error ? `Download unavailable: ${body.error}` : 'The converter is unavailable right now. Try again later.');
+      }
+      st = body;
+    } catch (e) {
+      if (e instanceof DownloadError) throw e;
+      throw new DownloadError('The converter is unavailable right now. Try again later.');
+    }
+    if (!st || !st.progressUrl) throw new DownloadError('This song can’t be converted right now.');
+
+    let url = null;
+    let lastProg = -1;
+    let failReason = '';
+    // ~4 min: 96 polls × 2.5s. Longer tracks / busy servers need the headroom.
+    for (let i = 0; i < 96; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 2500));
+      let p;
+      try {
+        p = await api(`/api/download-progress?progressUrl=${encodeURIComponent(st.progressUrl)}`);
+      } catch {
+        continue; // transient network hiccup — keep polling
+      }
+      if (p.done && p.url) { url = p.url; break; }
+      if (p.failed) { failReason = String(p.text || '').trim(); break; } // converter gave up
+      const raw = Number(p.progress) || 0;
+      const pct = Math.min(99, Math.max(0, Math.round(raw / 10)));
+      if (pct !== lastProg) {
+        lastProg = pct;
+        toast(pct <= 5 && p.text ? String(p.text) : `Converting "${song.title}"… ${pct}%`);
+      }
+    }
+    if (!url) {
+      throw new DownloadError(failReason
+        ? `Download failed: ${failReason}`
+        : 'Download timed out — the converter took too long. Try again.');
+    }
+
+    toast(`Downloading "${song.title}"…`);
+    const name = downloadFilename(song);
+    try {
+      const r = await fetch(url, { mode: 'cors' });
+      if (!r.ok) throw new Error('fetch');
+      const blob = await r.blob();
+      const obj = URL.createObjectURL(blob);
+      clickDownload(obj, name);
+      setTimeout(() => URL.revokeObjectURL(obj), 8000);
+    } catch {
+      // cross-origin fetch blocked by CORS — hand the direct URL to the browser,
+      // which downloads it natively
+      clickDownload(url, name);
+    }
+    toast('Download started');
+  } catch (e) {
+    toast(e instanceof DownloadError ? e.message : 'Download failed — try again later');
+  } finally {
+    activeDownloads.delete(song.videoId);
+  }
+}
+
+/* ---- volume + mute (single source of truth) ---- */
+function volumeIconId(vol, muted) {
+  if (muted || vol <= 0) return 'i-volume-mute';
+  if (vol < 50) return 'i-volume-low';
+  return 'i-volume';
+}
+function applyVolumeUI() {
+  const vol = Player.muted ? 0 : Number(store.get('vol', 100));
+  if (Player.yt && Player.ready) { try { Player.yt.setVolume(vol); } catch {} }
+  const la = localAudio();
+  if (la) la.volume = Math.max(0, Math.min(1, vol / 100));
+  const mv = $('#mini-volume'); if (mv) mv.value = vol;
+  const nv = $('#np-volume'); if (nv) nv.value = vol;
+  const icId = volumeIconId(Number(store.get('vol', 100)), Player.muted);
+  $$('#mini-mute use, #np-mute use').forEach((u) => u.setAttribute('href', '#' + icId));
+  [$('#mini-mute'), $('#np-mute')].forEach((b) => {
+    if (!b) return;
+    b.classList.toggle('on', Player.muted);
+    b.title = Player.muted ? 'Unmute (M)' : 'Mute (M)';
+  });
+}
+function toggleMute() {
+  if (!Player.muted) {
+    // mute: remember current volume, then zero it
+    Player.preMuteVol = Number(store.get('vol', 100)) || 0;
+    Player.muted = true;
+  } else {
+    // unmute: if stored volume is 0, restore to the pre-mute level (or 100)
+    Player.muted = false;
+    if (Number(store.get('vol', 100)) <= 0) store.set('vol', Player.preMuteVol > 0 ? Player.preMuteVol : 100);
+  }
+  store.set('muted', Player.muted);
+  applyVolumeUI();
+  toast(Player.muted ? 'Muted' : 'Unmuted');
+}
+/* dragging either slider sets the real volume and clears mute */
+function onVolumeInput(value) {
+  const v = Math.max(0, Math.min(100, Number(value) || 0));
+  store.set('vol', v);
+  Player.muted = v <= 0;
+  store.set('muted', Player.muted);
+  if (v > 0) Player.preMuteVol = v;
+  applyVolumeUI();
+}
