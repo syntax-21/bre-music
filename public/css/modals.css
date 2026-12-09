@@ -280,8 +280,9 @@ body.hq-audio #yt-player {
 
 /* Narrow laptop/landscape overlay (sidebar on, NP still fullscreen): don't leave a tiny floating cover */
 @media (min-width: 861px) and (max-width: 899px) {
-  .np-art-wrap { width: min(38vw, 400px); }
-  #np-player.active { justify-content: flex-start; gap: 16px; overflow: hidden; }
+  .np-art-wrap { width: min(38vw, 320px, max(150px, calc(100vh - 460px))); }
+  #np-player.active { justify-content: flex-start; gap: 12px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  #np-player.active::-webkit-scrollbar { display: none; }
   .np-volume { display: none; }
   .np-tabs { flex-wrap: nowrap; }
 }
@@ -320,22 +321,13 @@ body.hq-audio #yt-player {
   #nowplaying .np-body { min-height: 0; }
   #nowplaying .np-pane { padding: 6px 0 0; overflow-x: hidden; }
   #nowplaying #np-lyrics.active { padding: 0; overflow: hidden; }
-  #nowplaying .lyrics-tools {
-    position: static;
-    left: auto;
-    right: auto;
-    top: auto;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 6px;
-    padding: 8px 8px 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-    flex-shrink: 0;
-  }
-  html[data-theme="light"] #nowplaying .lyrics-tools { border-bottom-color: rgba(0, 0, 0, 0.08); }
-  #nowplaying .lyrics-trans-btn { max-width: 140px; height: 30px; padding: 0 10px; font-size: 11.5px; }
-  #nowplaying .lyrics-karaoke { width: 30px; height: 30px; }
-  #nowplaying #lyrics-container { padding: 14px 12px 24vh; }
+  #nowplaying .lyrics-tools { gap: 5px; padding: 7px 8px 6px; }
+  #nowplaying .lyrics-trans-btn { height: 29px; min-width: 29px; padding: 0 9px; font-size: 11px; }
+  #nowplaying .lyrics-trans-btn:not(.on) { width: 29px; padding: 0; }
+  #nowplaying .lyrics-karaoke { width: 29px; height: 29px; }
+  #nowplaying #lyrics-container { padding: 12px 12px 26vh; }
+  #nowplaying .lyric-line { font-size: 18.5px; padding: 7px 2px; }
+  #nowplaying #np-lyrics.karaoke .lyric-line { font-size: 23px; padding: 10px 2px; }
   #nowplaying #queue-list,
   #nowplaying #related-list { padding: 2px 0; }
   #nowplaying .track { gap: 10px; padding: 6px 6px; width: 100%; }
