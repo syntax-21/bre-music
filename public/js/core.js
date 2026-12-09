@@ -6,6 +6,8 @@
    the local proxy to YouTube Music, synced lyrics via LRCLIB.
    ============================================================ */
 
+const ENABLE_MP3_DOWNLOAD = false;
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
