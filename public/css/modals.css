@@ -322,15 +322,21 @@ body.hq-audio #yt-player {
   #nowplaying #np-player.active {
     justify-content: flex-start;
     align-items: stretch;
-    gap: 12px;
-    overflow: hidden;
+    gap: clamp(6px, 1.4vh, 12px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    padding-bottom: 4px;
   }
+  #nowplaying #np-player.active::-webkit-scrollbar { display: none; }
   #nowplaying .np-art-wrap {
-    width: 100%;
-    max-width: none;
+    width: min(100%, calc(100vh - 410px));
+    min-width: 148px;
+    max-width: 312px;
+    flex-shrink: 1;
     align-self: center;
   }
-  #nowplaying .np-meta { text-align: left; }
+  #nowplaying .np-meta { text-align: left; flex-shrink: 0; }
   #nowplaying #np-title {
     font-size: 16px;
     text-align: left;
@@ -341,13 +347,14 @@ body.hq-audio #yt-player {
     overflow: hidden;
   }
   #nowplaying #np-artist { text-align: left; padding: 0; }
-  #nowplaying .np-seek { max-width: none; }
-  #nowplaying .np-controls { gap: 12px; justify-content: center; }
+  #nowplaying .np-seek { max-width: none; flex-shrink: 0; }
+  #nowplaying .np-controls { gap: 12px; justify-content: center; flex-shrink: 0; }
   #nowplaying .play-big { width: 52px; height: 52px; }
   #nowplaying .np-actions {
     gap: 8px;
     flex-wrap: nowrap;
     justify-content: flex-start;
+    flex-shrink: 0;
   }
   #nowplaying .np-actions .pill-btn {
     padding: 8px;
