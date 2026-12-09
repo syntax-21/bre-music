@@ -188,12 +188,13 @@ let pipArtImg = null;
 
 let pipArtSrc = '';
 function loadPipArt(url) {
-  if (!url || url === pipArtSrc) return;
-  pipArtSrc = url;
+  const safe = safeCover(url);
+  if (!safe || safe === pipArtSrc) return;
+  pipArtSrc = safe;
   const img = new Image();
   img.onload = () => { pipArtImg = img; drawPipFrame(); };
   img.onerror = () => { pipArtImg = null; };
-  img.src = '/api/thumb?url=' + encodeURIComponent(url);
+  img.src = safe.startsWith('data:image/') ? safe : ('/api/thumb?url=' + encodeURIComponent(safe));
 }
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -277,7 +278,7 @@ function drawPipFrame() {
   if (!lines.length) {
     ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.font = '700 26px Figtree, Segoe UI, sans-serif';
-    ctx.fillText('No lyrics', w / 2, h / 2, maxW);
+    ctx.fillText(t(s && s.podcast ? 'podcast_no_lyrics' : 'no_lyrics_found'), w / 2, h / 2, maxW);
     return;
   }
   let idx = currentLyricIndex();
@@ -346,7 +347,7 @@ async function startSystemPip() {
 }
 
 async function openFloatWidget() {
-  if (!Player.current) { toast('Play a song first'); return; }
+  if (!Player.current) { toast(t('play_song_first')); return; }
   if (Player._floatBusy) return; // already opening; ignore repeated taps
   Player._floatBusy = true;
   try {
@@ -441,11 +442,11 @@ function syncPipVideo() {
   // the video, and that must NOT pause the music. userPlay/userPause are
   // idempotent, so firing alongside the Media Session handlers is harmless.
   video.addEventListener('play', () => {
-    if (!isSystemPipActive(video) || video.paused || !Player.yt || !Player.ready) return;
+    if (!isSystemPipActive(video) || video.paused || (!isOfflineSong() && (!Player.yt || !Player.ready))) return;
     userPlay();
   });
   video.addEventListener('pause', () => setTimeout(() => {
-    if (!isSystemPipActive(video) || !video.paused || !Player.yt || !Player.ready) return;
+    if (!isSystemPipActive(video) || !video.paused || (!isOfflineSong() && (!Player.yt || !Player.ready))) return;
     userPause();
   }, 300));
   video.addEventListener('leavepictureinpicture', onPopupClosed);
@@ -754,7 +755,7 @@ function toggleVisualizer() {
   const next = !(store.get('viz', true) !== false);
   store.set('viz', next);
   syncVisualizerState();
-  toast(next ? 'Visualizer aktif' : 'Visualizer mati');
+  toast(next ? t('visualizer_on') : t('visualizer_off'));
 }
 function syncVisualizerState() {
   const cv = $('#np-viz');

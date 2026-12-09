@@ -17,7 +17,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
 <link rel="preload" as="image" href="/logo-mark.png" />
-<link rel="stylesheet" href="styles.css" />
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/views.css" />
+<link rel="stylesheet" href="css/player.css" />
+<link rel="stylesheet" href="css/modals.css" />
+<link rel="stylesheet" href="css/responsive.css" />
 <script>
 try {
   var t = JSON.parse(localStorage.getItem('smw_theme') || '"dark"');
@@ -134,6 +138,9 @@ try {
           <svg class="ic"><use href="#i-globe"/></svg>
           <span id="lang-code">ID</span>
         </button>
+        <button id="tb-vol-btn" class="tb-btn hidden" title="Volume" data-i18n-title="volume">
+          <svg class="ic vol-ic"><use href="#i-volume"/></svg>
+        </button>
         <button id="theme-toggle" class="tb-btn" title="Toggle theme" data-i18n-title="toggle_theme">
           <svg class="ic" id="theme-ic"><use href="#i-sun"/></svg>
         </button>
@@ -224,6 +231,7 @@ try {
             <button id="np-queueadd" class="pill-btn hidden" title="Add to queue" data-i18n-title="add_queue"><svg class="ic"><use href="#i-queue"/></svg><span data-i18n="add_queue">Add to queue</span></button>
             <button id="np-like" class="pill-btn"><svg class="ic"><use href="#i-heart-o"/></svg><span data-i18n="favorite">Favorite</span></button>
             <button id="np-addpl" class="pill-btn"><svg class="ic"><use href="#i-plus"/></svg><span data-i18n="playlist">Playlist</span></button>
+            <button id="np-vol-btn" class="pill-btn np-vol-pill" title="Volume" data-i18n-title="volume"><svg class="ic vol-ic"><use href="#i-volume"/></svg><span id="np-vol-lbl">100%</span></button>
             <button id="np-more" class="pill-btn" title="More" data-i18n-title="more"><svg class="ic"><use href="#i-more"/></svg><span data-i18n="more">More</span></button>
             <button id="np-download" class="pill-btn np-extra" title="Download" data-i18n-title="download"><svg class="ic"><use href="#i-download"/></svg><span data-i18n="download">Download</span></button>
             <button id="np-share" class="pill-btn np-extra" title="Share" data-i18n-title="share"><svg class="ic"><use href="#i-share"/></svg><span data-i18n="share">Share</span></button>

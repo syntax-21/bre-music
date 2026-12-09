@@ -32,7 +32,7 @@ $('#mini-shuffle').addEventListener('click', (e) => {
   $('#mini-shuffle').classList.toggle('on', Player.shuffle);
   $('#np-shuffle').classList.toggle('on', Player.shuffle);
   persistQueue();
-  toast(Player.shuffle ? 'Shuffle on' : 'Shuffle off');
+  toast(Player.shuffle ? t('shuffle_on') : t('shuffle_off'));
 });
 $('#mini-repeat').addEventListener('click', (e) => {
   e.stopPropagation();
@@ -42,7 +42,7 @@ $('#mini-repeat').addEventListener('click', (e) => {
   $('#mini-repeat').classList.toggle('on', on); $('#mini-repeat').innerHTML = ic;
   $('#np-repeat').classList.toggle('on', on); $('#np-repeat').innerHTML = ic;
   persistQueue();
-  toast(['Repeat off', 'Repeat all', 'Repeat one'][Player.repeat]);
+  toast([t('repeat_off'), t('repeat_all'), t('repeat_one')][Player.repeat]);
 });
 
 /* volume on the bar */
@@ -90,7 +90,7 @@ $('#np-shuffle').addEventListener('click', function () {
   this.classList.toggle('on', Player.shuffle);
   $('#mini-shuffle').classList.toggle('on', Player.shuffle);
   persistQueue();
-  toast(Player.shuffle ? 'Shuffle on' : 'Shuffle off');
+  toast(Player.shuffle ? t('shuffle_on') : t('shuffle_off'));
 });
 $('#np-repeat').addEventListener('click', function () {
   Player.repeat = (Player.repeat + 1) % 3;
@@ -99,7 +99,7 @@ $('#np-repeat').addEventListener('click', function () {
   this.classList.toggle('on', on); this.innerHTML = ic;
   $('#mini-repeat').classList.toggle('on', on); $('#mini-repeat').innerHTML = ic;
   persistQueue();
-  toast(['Repeat off', 'Repeat all', 'Repeat one'][Player.repeat]);
+  toast([t('repeat_off'), t('repeat_all'), t('repeat_one')][Player.repeat]);
 });
 $('#np-speed').addEventListener('click', cycleSpeed);
 $('#np-float').addEventListener('click', toggleFloatWidget);
@@ -194,9 +194,9 @@ if ('serviceWorker' in navigator) {
   const a = localAudio();
   if (!a) return;
   a.addEventListener('ended', () => { if (isOfflineSong()) nextTrack(true); });
-  a.addEventListener('loadedmetadata', () => { if (isOfflineSong()) maybeRetryLyrics(); });
-  a.addEventListener('play', () => { if (isOfflineSong()) { document.body.classList.remove('paused'); renderPlayButtons(); } });
-  a.addEventListener('pause', () => { if (isOfflineSong()) { document.body.classList.add('paused'); renderPlayButtons(); } });
+  a.addEventListener('loadedmetadata', () => { if (isOfflineSong()) { maybeRetryLyrics(); syncAndroidPlayback(true); } });
+  a.addEventListener('play', () => { if (isOfflineSong()) { document.body.classList.remove('paused'); renderPlayButtons(); syncAndroidMedia(); syncAndroidPlayback(true); } });
+  a.addEventListener('pause', () => { if (isOfflineSong()) { document.body.classList.add('paused'); renderPlayButtons(); syncAndroidMedia(); syncAndroidPlayback(true); } });
 })();
 
 /* boot */
@@ -244,16 +244,34 @@ if (dmNext) dmNext.addEventListener('click', () => nextTrack(false));
 const dmLike = $('#dm-like');
 if (dmLike) dmLike.addEventListener('click', () => Player.current && Library.toggleFav(Player.current));
 $('#theme-toggle').addEventListener('click', toggleTheme);
+const tbVolBtn = $('#tb-vol-btn');
+if (tbVolBtn) {
+  if (hasNativeVolume()) tbVolBtn.classList.remove('hidden');
+  tbVolBtn.addEventListener('click', openVolumeModal);
+}
+const npVolBtn = $('#np-vol-btn');
+if (npVolBtn) npVolBtn.addEventListener('click', openVolumeModal);
 $('#tb-search').addEventListener('click', openSearchWithFocus);
 $('#np-sb').classList.toggle('on', Player.sbEnabled);
 updateQualityButton();
 syncNpMore();
 bindFloatWidget(document);
 enableDrag($('#float-widget'));
+if (window.BreAndroid && typeof window.BreAndroid.getMediaVolume === 'function') {
+  try {
+    const sysVol = Number(window.BreAndroid.getMediaVolume());
+    if (Number.isFinite(sysVol) && sysVol >= 0 && sysVol <= 100) {
+      store.set('vol', sysVol);
+      Player.muted = sysVol <= 0;
+      store.set('muted', Player.muted);
+      if (sysVol > 0) Player.preMuteVol = sysVol;
+    }
+  } catch {}
+}
 const savedVol = store.get('vol', 100);
 $('#mini-volume').value = savedVol;
 $('#np-volume').value = savedVol;
-applyVolumeUI(); // reflect saved volume + mute state on the controls at boot
+applyVolumeUI({ syncNative: false }); // reflect saved/device volume + mute state on the controls at boot without changing system volume
 applyKaraoke(); // restore karaoke (big lyrics) preference
 document.addEventListener('error', (e) => {
   const el = e.target;

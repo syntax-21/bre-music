@@ -31,8 +31,9 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 
 ## Features
 
-### Playback & Audio
+### Playback, Podcasts & Audio
 - Streaming playback via YouTube IFrame with queue controls (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, playback speed `0.5×–2×`, *Sleep timer*, and *SponsorBlock*).
+- Podcast support: dedicated **Podcasts** section (`/api/podcasts`), search filters for *Podcasts* and *Episodes*, `-15s` / `+30s` skip buttons, and automatic resume position per episode (`podpos`).
 - Stall watchdog that attempts stream recovery/skip on stalled playback and resumes when network connectivity returns.
 - Crossfade (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Driving Mode (with *Wake Lock*), Audio Visualizer, and Floating Widget / Picture-in-Picture.
 - 7-preset Equalizer and Bass Boost (uses native Android hardware DSP effects in the APK).
@@ -41,7 +42,7 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 ### Lyrics & Localization
 - Synced (LRC) and plain lyrics fetched from multiple sources: YouTube Music, LRCLIB, NetEase, KuGou, and lyrics.ovh (with Deezer metadata normalization).
 - Title, artist, and duration validation to filter mismatched lyrics, plus timing offset controls (`-0.5s` / `+0.5s`), karaoke mode, manual lyrics search, and PNG lyrics card export (`1080×1350`).
-- UI and lyrics support for **48 languages**: 8 manually translated presets (`en`, `id`, `ms`, `ja`, `ko`, `zh-CN`, `es`, `ar`) and 40 auto-translated languages cached locally. Languages not directly supported by YouTube Music (such as `jw` and `su`) automatically fall back to `hl=id` so catalog pages still load.
+- UI and lyrics support for **48 languages**: 8 manually translated presets (`en` built-in + lazy-loaded `public/i18n/{id,ms,ja,ko,zh-CN,es,ar}.json`) and 40 auto-translated languages cached locally. Languages not directly supported by YouTube Music (such as `jw` and `su`) automatically fall back to `hl=id` while localizing shelf titles.
 - Automatic RTL layout for `ar`, `he`, `fa`, and `ur`.
 
 ### Library & Offline
@@ -50,9 +51,9 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 - Local playlists with custom cover upload, shareable playlist links (`#/sharepl/...`), listening stats card export (`1080×1350` PNG), and JSON Backup/Restore.
 
 ### Android APK (`v1.0.0`)
-- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback, `MediaSessionCompat` lock-screen controls, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
+- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback (`WakeLock` + `WifiLock` + screen-toggle recovery), `MediaSessionCompat` lock-screen controls with duration & seek bar, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
 - Light/dark theme synced with Android system status and navigation bars.
-- In-app update check against GitHub Releases (on startup or via the **Update** button) with direct APK download and signature mismatch detection.
+- In-app update check against GitHub Releases (on startup, periodically in the background via `UpdateNotifier`, or via the **Update** button) with direct APK download and signature mismatch detection.
 - Optional device registration (hashed `ANDROID_ID`, device model, OS/APK version, IP, city/country) stored in Turso with Telegram alerts for new installs and version updates.
 
 ---
@@ -154,7 +155,7 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 
 | Endpoint | Method | Description |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Home shelves, charts, and mood/genre categories (`?hl=`) |
+| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Home shelves, charts, mood/genre categories, and curated podcast topics (`?hl=`) |
 | `/api/search`, `/api/suggest` | `GET` | Catalog search and autocomplete suggestions (`?q=`, `?filter=`, `?hl=`) |
 | `/api/next`, `/api/related`, `/api/browse` | `GET` | Radio queue, related items, and album/artist/playlist details (`?hl=`) |
 | `/api/lyrics` | `GET` | Multi-source synced and plain lyrics lookup |
@@ -172,12 +173,26 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 
 ```text
 bre-music/
+├── lib/
+│   ├── utils.js
+│   ├── ytm.js
+│   ├── media.js
+│   ├── lyrics.js
+│   ├── translate.js
+│   └── devices.js
 ├── public/
 │   ├── index.html
 │   ├── app.js
-│   ├── styles.css
 │   ├── manifest.webmanifest
 │   ├── sw.js
+│   ├── css/
+│   │   ├── base.css
+│   │   ├── views.css
+│   │   ├── player.css
+│   │   ├── modals.css
+│   │   └── responsive.css
+│   ├── i18n/
+│   │   └── {id,ms,ja,ko,zh-CN,es,ar}.json
 │   └── js/
 │       ├── core.js
 │       ├── i18n.js
@@ -200,6 +215,11 @@ bre-music/
 │           ├── AndroidManifest.xml
 │           ├── java/com/bremusic/app/
 │           │   ├── MainActivity.kt
+│           │   ├── AppUpdater.kt
+│           │   ├── UpdateNotifier.kt
+│           │   ├── DeviceRegistrar.kt
+│           │   ├── AudioEffectsController.kt
+│           │   ├── FileSaver.kt
 │           │   ├── BackgroundWebView.kt
 │           │   ├── MusicPlaybackService.kt
 │           │   └── BreMusicWidgetProvider.kt

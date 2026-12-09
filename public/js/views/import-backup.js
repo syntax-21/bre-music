@@ -118,7 +118,7 @@ function backupLibrary() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1500);
-  toast('Backup downloaded');
+  toast(t('backup_downloaded'));
 }
 function restoreLibrary() {
   const inp = document.createElement('input');
@@ -134,10 +134,35 @@ function restoreLibrary() {
         if (!d || (d.app !== 'bre-music' && d.app !== 'rich-music' && d.app !== 'smw')) throw new Error('Not a Bre Music backup');
         const hasLib = Array.isArray(d.favorites) || Array.isArray(d.playlists) || Array.isArray(d.saved) || Array.isArray(d.history);
         if (!hasLib) throw new Error('Backup file is empty or invalid');
-        if (Array.isArray(d.favorites)) store.set('fav', d.favorites);
-        if (Array.isArray(d.playlists)) store.set('pls', d.playlists);
-        if (Array.isArray(d.history)) store.set('hist', d.history);
-        if (Array.isArray(d.saved)) store.set('sav', d.saved);
+        const sanitizeTrack = (x) => {
+          if (!x || typeof x !== 'object' || typeof x.videoId !== 'string' || !x.videoId.trim()) return null;
+          return {
+            ...x,
+            videoId: x.videoId.trim().slice(0, 64),
+            title: String(x.title || '').slice(0, 200),
+            artist: String(x.artist || '').slice(0, 200),
+            thumbnail: safeCover(x.thumbnail),
+          };
+        };
+        if (Array.isArray(d.favorites)) store.set('fav', d.favorites.slice(0, 2000).map(sanitizeTrack).filter(Boolean));
+        if (Array.isArray(d.playlists)) {
+          const cleanPls = d.playlists.slice(0, 200)
+            .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.trim())
+            .map((p) => ({
+              ...p,
+              id: p.id.trim().slice(0, 64),
+              name: String(p.name || 'Playlist').slice(0, 120),
+              tracks: Array.isArray(p.tracks) ? p.tracks.slice(0, 1000).map(sanitizeTrack).filter(Boolean) : [],
+            }));
+          store.set('pls', cleanPls);
+        }
+        if (Array.isArray(d.history)) store.set('hist', d.history.slice(0, 500).map(sanitizeTrack).filter(Boolean));
+        if (Array.isArray(d.saved)) {
+          const cleanSav = d.saved.slice(0, 500)
+            .filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id.trim())
+            .map((x) => ({ ...x, thumbnail: safeCover(x.thumbnail) }));
+          store.set('sav', cleanSav);
+        }
         if (d.stats && typeof d.stats === 'object' && !Array.isArray(d.stats)) store.set('stats', d.stats);
         if (d.settings && typeof d.settings === 'object') {
           if (d.settings.theme === 'light' || d.settings.theme === 'dark') {
@@ -145,9 +170,10 @@ function restoreLibrary() {
             document.documentElement.setAttribute('data-theme', d.settings.theme);
             updateThemeIcon();
           }
-          if (typeof d.settings.vol === 'number') {
-            store.set('vol', d.settings.vol);
-            if (d.settings.vol > 0) { Player.muted = false; store.set('muted', false); }
+          if (typeof d.settings.vol === 'number' && Number.isFinite(d.settings.vol)) {
+            const clampedVol = Math.max(0, Math.min(100, Math.round(d.settings.vol)));
+            store.set('vol', clampedVol);
+            if (clampedVol > 0) { Player.muted = false; store.set('muted', false); }
             applyVolumeUI();
           }
           if (typeof d.settings.sb_on === 'boolean') {
@@ -164,18 +190,26 @@ function restoreLibrary() {
             setAppLanguage(d.settings.lang, { silent: true });
           }
           if (typeof d.settings.lyrics_tl === 'string') {
-            Player.lyricsLang = d.settings.lyrics_tl;
+            Player.lyricsLang = d.settings.lyrics_tl.slice(0, 16);
             store.set('lyrics_tl', Player.lyricsLang);
             updateLyricsTransButton();
           }
-          if (typeof d.settings.eq_preset === 'string') { store.set('eq_preset', d.settings.eq_preset); }
-          if (typeof d.settings.eq_bass === 'number') { store.set('eq_bass', d.settings.eq_bass); }
+          if (typeof d.settings.eq_preset === 'string' && d.settings.eq_preset.length <= 32) {
+            store.set('eq_preset', d.settings.eq_preset);
+          }
+          if (typeof d.settings.eq_bass === 'number' && Number.isFinite(d.settings.eq_bass)) {
+            store.set('eq_bass', Math.max(0, Math.min(100, Math.round(d.settings.eq_bass))));
+          }
           applyEqualizer();
-          if (typeof d.settings.crossfade === 'number') { store.set('crossfade', d.settings.crossfade); }
+          if (typeof d.settings.crossfade === 'number' && Number.isFinite(d.settings.crossfade)) {
+            const allowedCf = [0, 3, 5, 8, 10];
+            const cf = allowedCf.includes(d.settings.crossfade) ? d.settings.crossfade : Math.max(0, Math.min(10, Math.round(d.settings.crossfade)));
+            store.set('crossfade', cf);
+          }
           if (typeof d.settings.viz === 'boolean') { store.set('viz', d.settings.viz); syncVisualizerState(); }
         }
         renderSidebarLibrary();
-        toast('Library restored');
+        toast(t('library_restored'));
         closeModal();
         route();
       } catch (e) { toast('Restore failed: ' + e.message); }
@@ -184,4 +218,91 @@ function restoreLibrary() {
     reader.readAsText(f);
   };
   inp.click();
+}
+
+/* ================= download (via converter service, direct save) ================= */
+const activeDownloads = new Set();
+// carries a user-facing reason so the catch can show it verbatim
+class DownloadError extends Error {}
+function downloadFilename(song) {
+  const t = displayTitle(song && song.title) || 'track';
+  const a = String((song && song.artist) || '').split(',')[0].trim();
+  const raw = (a ? `${a} - ${t}` : t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${raw.slice(0, 80) || 'track'}.mp3`;
+}
+function clickDownload(href, name) {
+  const aEl = document.createElement('a');
+  aEl.href = href;
+  aEl.download = name || '';
+  aEl.target = '_blank';
+  aEl.rel = 'noopener noreferrer';
+  document.body.appendChild(aEl);
+  aEl.click();
+  aEl.remove();
+}
+async function downloadSong(song) {
+  if (!song || !song.videoId) return;
+  if (isOfflineSong(song)) { toast('Lagu ini sudah tersimpan offline di perangkat'); return; }
+  if (activeDownloads.has(song.videoId)) { toast('Already downloading this song…'); return; }
+  activeDownloads.add(song.videoId);
+  toast(`Preparing "${song.title}" (320kbps MP3)…`);
+  try {
+    let st;
+    try {
+      const r = await fetch(`/api/download-start?videoId=${encodeURIComponent(song.videoId)}`);
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        throw new DownloadError(body.error ? `Download unavailable: ${body.error}` : 'The converter is unavailable right now. Try again later.');
+      }
+      st = body;
+    } catch (e) {
+      if (e instanceof DownloadError) throw e;
+      throw new DownloadError('The converter is unavailable right now. Try again later.');
+    }
+    if (!st || !st.progressUrl) throw new DownloadError('This song can’t be converted right now.');
+
+    let url = null;
+    let lastProg = -1;
+    let failReason = '';
+    for (let i = 0; i < 96; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 2500));
+      let p;
+      try {
+        p = await api(`/api/download-progress?progressUrl=${encodeURIComponent(st.progressUrl)}`);
+      } catch {
+        continue;
+      }
+      if (p.done && p.url) { url = p.url; break; }
+      if (p.failed) { failReason = String(p.text || '').trim(); break; }
+      const raw = Number(p.progress) || 0;
+      const pct = Math.min(99, Math.max(0, Math.round(raw / 10)));
+      if (pct !== lastProg) {
+        lastProg = pct;
+        toast(pct <= 5 && p.text ? String(p.text) : `Converting "${song.title}"… ${pct}%`);
+      }
+    }
+    if (!url) {
+      throw new DownloadError(failReason
+        ? `Download failed: ${failReason}`
+        : 'Download timed out — the converter took too long. Try again.');
+    }
+
+    toast(`Downloading "${song.title}"…`);
+    const name = downloadFilename(song);
+    try {
+      const r = await fetch(url, { mode: 'cors' });
+      if (!r.ok) throw new Error('fetch');
+      const blob = await r.blob();
+      const obj = URL.createObjectURL(blob);
+      clickDownload(obj, name);
+      setTimeout(() => URL.revokeObjectURL(obj), 8000);
+    } catch {
+      clickDownload(url, name);
+    }
+    toast(t('download_started'));
+  } catch (e) {
+    toast(e instanceof DownloadError ? e.message : t('download_failed'));
+  } finally {
+    activeDownloads.delete(song.videoId);
+  }
 }

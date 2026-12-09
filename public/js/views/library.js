@@ -379,18 +379,24 @@ async function shareLocalPlaylist(pl) {
 function viewSharedPlaylist(view, encoded) {
   let data = null;
   try { data = JSON.parse(b64UrlDecode(encoded)); } catch {}
-  if (!data || !Array.isArray(data.t) || !data.t.length) {
+  const rawList = (data && Array.isArray(data.t)) ? data.t.slice(0, 100) : [];
+  const tracks = rawList
+    .filter((row) => Array.isArray(row) && typeof row[0] === 'string' && /^[\w-]{6,20}$/.test(row[0].trim()))
+    .map(([videoId, title, artist]) => {
+      const vid = videoId.trim();
+      return {
+        videoId: vid,
+        title: String(title || t('tab_song')).slice(0, 160),
+        artist: String(artist || '').slice(0, 160),
+        thumbnail: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+      };
+    });
+  if (!tracks.length) {
     view.innerHTML = emptyHTML(esc(t('invalid_playlist_link')), esc(t('invalid_playlist_sub')), { label: esc(t('nav_home')), go: '#/home', ic: 'i-home' });
     bindEmptyCtas(view);
     return;
   }
-  const tracks = data.t.map(([videoId, title, artist]) => ({
-    videoId,
-    title: title || t('tab_song'),
-    artist: artist || '',
-    thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-  }));
-  const name = String(data.n || t('shared_playlist'));
+  const name = String(data.n || t('shared_playlist')).slice(0, 120);
   const head = detailHeadHTML({
     kicker: t('shared_playlist'),
     title: name,

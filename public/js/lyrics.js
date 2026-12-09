@@ -368,7 +368,7 @@ function toggleKaraoke() {
   store.set('karaoke', !store.get('karaoke', false));
   applyKaraoke();
   lastLyricIdx = -2; // force re-highlight/scroll with the new sizing
-  toast(store.get('karaoke', false) ? 'Karaoke mode on' : 'Karaoke mode off');
+  toast(store.get('karaoke', false) ? t('karaoke_on') : t('karaoke_off'));
 }
 
 /* ================= Lyrics Offset, Lyrics Card, Bre Wrapped, Crossfade, A-B Loop, Driving Mode, Visualizer & ID3 ================= */

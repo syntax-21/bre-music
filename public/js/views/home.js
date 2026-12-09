@@ -19,7 +19,9 @@ async function viewHome(view, isStale = () => false) {
   const shortLang = currentLang().split('-')[0].toUpperCase();
   const themeHref = currentTheme() === 'light' ? '#i-moon' : '#i-sun';
   const showInstall = !!_deferredInstallPrompt;
-  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(greet)}</h1></div><div class="hello-actions"><button type="button" id="home-install-btn" class="pwa-install-btn${showInstall ? '' : ' hidden'}" title="${esc(t('install'))}">${icon('i-download')}<span>${esc(t('install'))}</span></button><button type="button" id="home-lang-btn" class="tb-lang-btn" title="${esc(t('choose_language'))}">${icon('i-globe')}<span id="home-lang-code">${esc(shortLang)}</span></button><button type="button" id="home-theme-btn" class="tb-btn" title="${esc(t('toggle_theme'))}"><svg class="ic" id="home-theme-ic"><use href="${themeHref}"/></svg></button></div></div>`;
+  const showHomeVol = typeof hasNativeVolume === 'function' && hasNativeVolume();
+  const volIc = typeof volumeIconId === 'function' ? volumeIconId(Number(store.get('vol', 100)) || 0, Player.muted) : 'i-volume';
+  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(greet)}</h1></div><div class="hello-actions"><button type="button" id="home-install-btn" class="pwa-install-btn${showInstall ? '' : ' hidden'}" title="${esc(t('install'))}">${icon('i-download')}<span>${esc(t('install'))}</span></button>${showHomeVol ? `<button type="button" id="home-vol-btn" class="tb-btn${Player.muted ? ' on' : ''}" title="${esc(t('volume'))}"><svg class="ic vol-ic"><use href="#${volIc}"/></svg></button>` : ''}<button type="button" id="home-lang-btn" class="tb-lang-btn" title="${esc(t('choose_language'))}">${icon('i-globe')}<span id="home-lang-code">${esc(shortLang)}</span></button><button type="button" id="home-theme-btn" class="tb-btn" title="${esc(t('toggle_theme'))}"><svg class="ic" id="home-theme-ic"><use href="${themeHref}"/></svg></button></div></div>`;
   if (hist.length) {
     // Spotify-style: simple track rows (thumbnail + title + artist), no duration
     html += `<div class="shelf recent-shelf"><div class="shelf-title">${esc(t('recently_played'))}</div>
@@ -49,6 +51,8 @@ async function viewHome(view, isStale = () => false) {
   view.innerHTML = html;
   const hInst = $('#home-install-btn', view);
   if (hInst) hInst.addEventListener('click', triggerPwaInstall);
+  const hVol = $('#home-vol-btn', view);
+  if (hVol) hVol.addEventListener('click', openVolumeModal);
   const hLang = $('#home-lang-btn', view);
   if (hLang) hLang.addEventListener('click', () => openLanguageModal('app'));
   const hTheme = $('#home-theme-btn', view);

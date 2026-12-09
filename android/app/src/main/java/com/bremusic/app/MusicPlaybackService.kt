@@ -42,6 +42,9 @@ class MusicPlaybackService : Service() {
     private var currentArtUrl: String = ""
     private var currentArtwork: Bitmap? = null
     private var isPlaying: Boolean = false
+    private var currentPositionMs: Long = PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
+    private var currentDurationMs: Long = 0L
+    private var playbackSpeed: Float = 1.0f
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -75,6 +78,11 @@ class MusicPlaybackService : Service() {
                 override fun onPause() { dispatchMediaCmd("pause") }
                 override fun onSkipToNext() { dispatchMediaCmd("next") }
                 override fun onSkipToPrevious() { dispatchMediaCmd("prev") }
+                override fun onSeekTo(pos: Long) {
+                    currentPositionMs = pos.coerceAtLeast(0L)
+                    updateMediaSessionState()
+                    dispatchMediaCmd("seek:$currentPositionMs")
+                }
                 override fun onStop() { stopAndExit() }
             })
             isActive = true
@@ -120,6 +128,10 @@ class MusicPlaybackService : Service() {
                 val artUrl = intent.getStringExtra(EXTRA_ART_URL).orEmpty().trim()
                 val playing = intent.getBooleanExtra(EXTRA_PLAYING, isPlaying)
 
+                if (title.isNotEmpty() && title != currentTitle) {
+                    currentPositionMs = 0L
+                    currentDurationMs = 0L
+                }
                 if (title.isNotEmpty()) currentTitle = title
                 currentArtist = artist
                 isPlaying = playing
@@ -130,6 +142,21 @@ class MusicPlaybackService : Service() {
                 }
                 updateMediaSessionState()
                 refreshNotification()
+            }
+            ACTION_UPDATE_PLAYBACK -> {
+                val pos = intent.getLongExtra(EXTRA_POSITION_MS, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN)
+                val dur = intent.getLongExtra(EXTRA_DURATION_MS, currentDurationMs)
+                val playing = intent.getBooleanExtra(EXTRA_PLAYING, isPlaying)
+                val spd = intent.getFloatExtra(EXTRA_SPEED, playbackSpeed).coerceIn(0.25f, 3.0f)
+
+                val playChanged = playing != isPlaying
+                currentPositionMs = if (pos >= 0L) pos else PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
+                if (dur > 0L) currentDurationMs = dur
+                isPlaying = playing
+                playbackSpeed = spd
+                updateMediaSessionState()
+                if (playChanged) refreshNotification()
+                return START_STICKY
             }
             ACTION_UPDATE_TITLE -> {
                 val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().trim()
@@ -186,14 +213,15 @@ class MusicPlaybackService : Service() {
             PlaybackStateCompat.ACTION_PLAY_PAUSE or
             PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
             PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+            PlaybackStateCompat.ACTION_SEEK_TO or
             PlaybackStateCompat.ACTION_STOP
 
         val state = PlaybackStateCompat.Builder()
             .setActions(actions)
             .setState(
                 if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED,
-                PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
-                1.0f
+                currentPositionMs,
+                if (isPlaying) playbackSpeed else 0f
             )
             .build()
         mediaSession.setPlaybackState(state)
@@ -201,6 +229,9 @@ class MusicPlaybackService : Service() {
         val metaBuilder = MediaMetadataCompat.Builder()
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentTitle.ifEmpty { getString(R.string.notif_title) })
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentArtist.ifEmpty { getString(R.string.notif_text) })
+        if (currentDurationMs > 0L) {
+            metaBuilder.putLong(MediaMetadataCompat.METADATA_KEY_DURATION, currentDurationMs)
+        }
         currentArtwork?.let {
             metaBuilder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it)
         }
@@ -348,12 +379,16 @@ class MusicPlaybackService : Service() {
         const val ACTION_NEXT = "com.bremusic.app.ACTION_NEXT"
         const val ACTION_UPDATE_TITLE = "com.bremusic.app.ACTION_UPDATE_TITLE"
         const val ACTION_UPDATE_MEDIA = "com.bremusic.app.ACTION_UPDATE_MEDIA"
+        const val ACTION_UPDATE_PLAYBACK = "com.bremusic.app.ACTION_UPDATE_PLAYBACK"
         const val ACTION_MEDIA_CMD = "com.bremusic.app.ACTION_MEDIA_CMD"
         const val ACTION_APP_EXIT = "com.bremusic.app.ACTION_APP_EXIT"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_ARTIST = "extra_artist"
         const val EXTRA_ART_URL = "extra_art_url"
         const val EXTRA_PLAYING = "extra_playing"
+        const val EXTRA_POSITION_MS = "extra_position_ms"
+        const val EXTRA_DURATION_MS = "extra_duration_ms"
+        const val EXTRA_SPEED = "extra_speed"
         const val EXTRA_CMD = "extra_cmd"
 
         fun start(context: Context) {
@@ -378,6 +413,17 @@ class MusicPlaybackService : Service() {
                 putExtra(EXTRA_ARTIST, artist)
                 putExtra(EXTRA_ART_URL, artUrl)
                 putExtra(EXTRA_PLAYING, isPlaying)
+            }
+            try { context.startService(intent) } catch (_: Exception) {}
+        }
+
+        fun updatePlayback(context: Context, positionMs: Long, durationMs: Long, isPlaying: Boolean, speed: Float) {
+            val intent = Intent(context, MusicPlaybackService::class.java).apply {
+                action = ACTION_UPDATE_PLAYBACK
+                putExtra(EXTRA_POSITION_MS, positionMs)
+                putExtra(EXTRA_DURATION_MS, durationMs)
+                putExtra(EXTRA_PLAYING, isPlaying)
+                putExtra(EXTRA_SPEED, speed)
             }
             try { context.startService(intent) } catch (_: Exception) {}
         }

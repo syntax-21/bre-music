@@ -5,7 +5,7 @@ function renderNowPlaying() {
   const mini = Player.current;
   const np = Player.pending || Player.current;
   if (mini) {
-    $('#mini-art').src = mini.thumbnail || '';
+    $('#mini-art').src = safeCover(mini.thumbnail) || coverPlaceholder();
     const mt = $('#mini-title');
     const ma = $('#mini-artist');
     const title = displayTitle(mini.title) || mini.title || '';
@@ -25,7 +25,8 @@ function renderNowPlaying() {
   const artEl = $('#np-artist');
   artEl.textContent = np.artist || np.subtitle || '';
   artEl.classList.toggle('linkish', !!(songArtistBrowseId(np) || (np.artist || '').trim()));
-  $('#np-bg').style.backgroundImage = np.thumbnail ? `url("${np.thumbnail}")` : 'none';
+  const npBg = safeCover(np.thumbnail);
+  $('#np-bg').style.backgroundImage = npBg ? `url("${npBg}")` : 'none';
   npAccent(np.thumbnail || ''); // tint the Now Playing screen from the displayed track
   syncFloatWidget();
   syncDrivingMode();
@@ -327,7 +328,10 @@ const COVER_PH_LIGHT = 'data:image/svg+xml,' + encodeURIComponent(
 function safeCover(src) {
   const u = String(src || '').trim();
   if (!u || u === 'undefined' || u === 'null' || u === 'about:blank') return '';
-  return u;
+  if (/["'()\\\r\n]/.test(u)) return '';
+  if (/^https?:\/\/\S+$/i.test(u)) return u;
+  if (/^data:image\/(?:png|jpe?g|webp|gif|svg\+xml)[;,]/i.test(u)) return u;
+  return '';
 }
 function coverHTML(src, kind = '') {
   const u = safeCover(src);

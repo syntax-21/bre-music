@@ -78,7 +78,7 @@ function toggleQuality() {
   Player.hq = !Player.hq;
   store.set('yt_hq', Player.hq);
   updateQualityButton();
-  toast(Player.hq ? 'YouTube max quality' : 'YouTube Music audio');
+  toast(Player.hq ? `${t('quality')} · ${t('quality_max')}` : `${t('quality')} · ${t('quality_ytm')}`);
   if (Player.cued || isOfflineSong() || !Player.yt || !Player.ready || !Player.current) {
     applyPlaybackQuality();
     return;
@@ -140,6 +140,10 @@ window.onYouTubeIframeAPIReady = () => {
         document.body.classList.toggle('paused', e.data !== YT.PlayerState.PLAYING);
         renderPlayButtons();
         syncPipVideo(); // keep the system PiP play/pause icon in step with the music
+        if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
+          syncAndroidMedia();
+          syncAndroidPlayback(true);
+        }
       },
       onPlaybackQualityChange: (e) => {
         if (!Player.hq) return;
@@ -159,7 +163,7 @@ window.onYouTubeIframeAPIReady = () => {
           } catch {}
         }
         Player._errRetries = 0;
-        toast('Track unavailable, skipping…');
+        toast(t('track_unavailable'));
         setTimeout(() => nextTrack(true), 800);
       },
     },
@@ -200,18 +204,18 @@ function queueSong(song, playNext = false) {
   const s = { ...normalizeSong(song), _user: true };
   if (!Player.current) { playSong(s); return; }
   if (!playNext && alreadyQueued(song.videoId)) {
-    toast('Already in your queue');
+    toast(t('already_in_queue'));
     renderQueue();
     return;
   }
   if (playNext) {
     Player.queue.splice(Player.index + 1, 0, s);
-    toast('Playing next');
+    toast(t('playing_next'));
   } else {
     let i = Player.index + 1;
     while (i < Player.queue.length && Player.queue[i]._user) i++;
     Player.queue.splice(i, 0, s);
-    toast('Added to your queue');
+    toast(t('added_queue'));
   }
   renderQueue();
 }
@@ -224,7 +228,7 @@ function removeQueued(i) {
 function clearUserQueue() {
   Player.queue = Player.queue.filter((q, i) => i <= Player.index || !q._user);
   renderQueue();
-  toast('Queue cleared');
+  toast(t('queue_cleared'));
 }
 function slimSong(s) {
   if (!s || !s.videoId) return null;
@@ -349,12 +353,15 @@ function activeSeekTo(sec) {
   if (isOfflineSong()) {
     const a = localAudio();
     if (a) a.currentTime = tSec;
+    syncAndroidPlayback(true);
     return;
   }
   if (Player.yt && Player.ready) { try { Player.yt.seekTo(tSec, true); } catch {} }
+  syncAndroidPlayback(true);
 }
 
 let _lastAndroidMediaKey = '';
+let _lastAndroidPosSync = 0;
 function syncAndroidMedia() {
   if (!window.BreAndroid || typeof window.BreAndroid.updateMediaState !== 'function') return;
   const s = Player.current;
@@ -367,6 +374,30 @@ function syncAndroidMedia() {
   if (key === _lastAndroidMediaKey) return;
   _lastAndroidMediaKey = key;
   try { window.BreAndroid.updateMediaState(title, artist, artUrl, playing); } catch {}
+  syncAndroidPlayback(true);
+}
+function syncAndroidPlayback(force = false) {
+  const s = Player.current;
+  if (!s) return;
+  const now = Date.now();
+  if (!force && now - _lastAndroidPosSync < 4000) return;
+  const cur = activeCurrentTime();
+  const dur = activeDuration();
+  const playing = activeIsPlaying();
+  const spd = Number(Player.speed) || 1;
+  _lastAndroidPosSync = now;
+  if ('mediaSession' in navigator && typeof navigator.mediaSession.setPositionState === 'function' && dur > 0) {
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: dur,
+        playbackRate: spd,
+        position: Math.min(cur, dur),
+      });
+    } catch {}
+  }
+  if (window.BreAndroid && typeof window.BreAndroid.updateMediaPlayback === 'function' && dur > 0) {
+    try { window.BreAndroid.updateMediaPlayback(Math.round(cur * 1000), Math.round(dur * 1000), playing, spd); } catch {}
+  }
 }
 
 window.__breMediaCmd = (cmd) => {
@@ -375,6 +406,10 @@ window.__breMediaCmd = (cmd) => {
   else if (cmd === 'toggle') togglePlay();
   else if (cmd === 'next') nextTrack(false);
   else if (cmd === 'prev') prevTrack();
+  else if (typeof cmd === 'string' && cmd.startsWith('seek:')) {
+    const ms = Number(cmd.slice(5));
+    if (Number.isFinite(ms) && ms >= 0) activeSeekTo(ms / 1000);
+  }
 };
 
 /* ================= podcast helpers ================= */
@@ -410,6 +445,10 @@ function startCurrent() {
   Player.pending = null;
   Player.abLoop = { a: null, b: null };
   Player._cfAdvancing = false;
+  if (Player._cfFaded) {
+    Player._cfFaded = false;
+    applyVolumeUI({ syncNative: false });
+  }
   syncAbLoopPill();
   const s = Player.current;
   if (!s) return;
@@ -430,7 +469,7 @@ function startCurrent() {
         a.src = _localObjUrl;
         a.playbackRate = Player.speed || 1;
         const vol = Player.muted ? 0 : Number(store.get('vol', 100));
-        a.volume = Math.max(0, Math.min(1, vol / 100));
+        a.volume = hasNativeVolume() ? (vol > 0 ? 1 : 0) : Math.max(0, Math.min(1, vol / 100));
         ensureOfflineAnalyser();
         await a.play();
         document.body.classList.remove('paused');
@@ -490,6 +529,9 @@ function startCurrent() {
     setHandler('nexttrack', () => nextTrack(false));
     setHandler('seekbackward', s.podcast ? () => seekBy(-15) : null);
     setHandler('seekforward', s.podcast ? () => seekBy(30) : null);
+    setHandler('seekto', (details) => {
+      if (details && Number.isFinite(details.seekTime)) activeSeekTo(details.seekTime);
+    });
     setHandler('play', userPlay);
     setHandler('pause', userPause);
   }
@@ -500,7 +542,7 @@ function startCurrent() {
   if (s.podcast) renderLyrics(); else loadLyrics(s);
   if (!isOfflineSong(s)) loadSponsorBlock(s.videoId);
   else Player.sbSegments = [];
-  $('#related-list').innerHTML = '<div class="loading-note">Loading…</div>';
+  $('#related-list').innerHTML = `<div class="loading-note">${esc(t(s.podcast ? 'podcast_no_related' : 'loading'))}</div>`;
   Player._relatedLoaded = false;
   if (!isOfflineSong(s) && $('#np-related').classList.contains('active') && !$('#nowplaying').classList.contains('hidden')) {
     setTimeout(() => loadRelated(true), 150);
@@ -646,6 +688,7 @@ setInterval(() => {
   _lastTick = now;
   const dur = activeDuration();
   if (playing && !offline && Player.current.podcast) savePodPos(Player.current.videoId, cur, dur);
+  if (dur > 0) syncAndroidPlayback(false);
   // Watchdog (YouTube stream only): recover from sudden buffering stalls or unexpected mobile pauses.
   if (!offline && Player.wantPlay && !Player.cued) {
     if (Math.abs(cur - (Player._lastCur || 0)) > 0.15) {
@@ -698,10 +741,12 @@ setInterval(() => {
     activeSeekTo(Player.abLoop.a);
     return;
   }
-  // Crossfade smooth volume ramp (respects mute and user saved volume)
+  // Crossfade smooth volume ramp (respects mute, user saved volume, podcasts & A-B loop)
   const cfSec = Number(store.get('crossfade', 0)) || 0;
-  if (playing && cfSec > 0 && dur > cfSec * 2 + 4 && !Player.muted) {
-    const baseVol = Number(store.get('vol', 100)) || 0;
+  const abActive = !!(Player.abLoop && Player.abLoop.a !== null && Player.abLoop.b !== null);
+  const allowCrossfade = playing && cfSec > 0 && !Player.current.podcast && !abActive && dur > cfSec * 2 + 4 && !Player.muted;
+  if (allowCrossfade) {
+    const baseVol = hasNativeVolume() ? 100 : (Number(store.get('vol', 100)) || 0);
     const fadeInDur = Math.min(3, cfSec);
     const rem = dur - cur;
     let factor = 1;
@@ -724,10 +769,10 @@ setInterval(() => {
     }
   } else if (Player._cfFaded) {
     Player._cfFaded = false;
-    applyVolumeUI();
+    applyVolumeUI({ syncNative: false });
   }
   // SponsorBlock auto-skip
-  if (playing && Player.sbEnabled && Player.sbSegments.length) {
+  if (playing && !offline && Player.yt && Player.ready && Player.sbEnabled && Player.sbSegments.length) {
     const seg = Player.sbSegments.find((g) => cur >= g.start && cur < g.end - 0.3);
     if (seg) {
       // if the segment runs to (near) the end of the track, don't seek past it —
@@ -736,6 +781,7 @@ setInterval(() => {
         nextTrack(true);
       } else {
         Player.yt.seekTo(seg.end, true);
+        syncAndroidPlayback(true);
         toast(`⏩ Skipped ${seg.category.replace(/_/g, ' ')} (SponsorBlock)`);
       }
     }
@@ -793,15 +839,16 @@ function cycleSpeed() {
   const la = localAudio();
   if (la) la.playbackRate = Player.speed;
   $('#np-speed span').textContent = Player.speed + '×';
+  syncAndroidPlayback(true);
   persistQueue();
-  toast(`Speed: ${Player.speed}×`);
+  toast(`${t('speed')}: ${Player.speed}×`);
 }
 function toggleSB() {
   Player.sbEnabled = !Player.sbEnabled;
   store.set('sb_on', Player.sbEnabled);
   $('#np-sb').classList.toggle('on', Player.sbEnabled);
   syncNpMore();
-  toast(Player.sbEnabled ? 'SponsorBlock on' : 'SponsorBlock off');
+  toast(Player.sbEnabled ? t('sponsorblock_on') : `${t('sponsorblock')} · ${t('off')}`);
 }
 function toggleAutoplay() {
   Player.autoplay = !Player.autoplay;
@@ -820,120 +867,56 @@ function toggleAutoplay() {
     renderQueue();
   }
   syncNpMore();
-  toast(Player.autoplay ? 'Autoplay on' : 'Autoplay off');
+  toast(Player.autoplay ? t('autoplay_on') : t('autoplay_off'));
 }
 
-/* ================= download (via converter service, direct save) ================= */
-const activeDownloads = new Set();
-// carries a user-facing reason so the catch can show it verbatim
-class DownloadError extends Error {}
-function downloadFilename(song) {
-  const t = displayTitle(song && song.title) || 'track';
-  const a = String((song && song.artist) || '').split(',')[0].trim();
-  const raw = (a ? `${a} - ${t}` : t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${raw.slice(0, 80) || 'track'}.mp3`;
+/* ---- volume + mute (single source of truth, synced with Android AudioManager) ---- */
+function hasNativeVolume() {
+  return !!(window.BreAndroid && typeof window.BreAndroid.setMediaVolume === 'function');
 }
-function clickDownload(href, name) {
-  const aEl = document.createElement('a');
-  aEl.href = href;
-  aEl.download = name || '';
-  aEl.target = '_blank';
-  aEl.rel = 'noopener noreferrer';
-  document.body.appendChild(aEl);
-  aEl.click();
-  aEl.remove();
-}
-async function downloadSong(song) {
-  if (!song || !song.videoId) return;
-  if (isOfflineSong(song)) { toast('Lagu ini sudah tersimpan offline di perangkat'); return; }
-  if (activeDownloads.has(song.videoId)) { toast('Already downloading this song…'); return; }
-  activeDownloads.add(song.videoId);
-  toast(`Preparing "${song.title}" (320kbps MP3)…`);
-  try {
-    let st;
-    try {
-      const r = await fetch(`/api/download-start?videoId=${encodeURIComponent(song.videoId)}`);
-      const body = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        // backend forwards the converter's own reason in `error`
-        throw new DownloadError(body.error ? `Download unavailable: ${body.error}` : 'The converter is unavailable right now. Try again later.');
-      }
-      st = body;
-    } catch (e) {
-      if (e instanceof DownloadError) throw e;
-      throw new DownloadError('The converter is unavailable right now. Try again later.');
-    }
-    if (!st || !st.progressUrl) throw new DownloadError('This song can’t be converted right now.');
-
-    let url = null;
-    let lastProg = -1;
-    let failReason = '';
-    // ~4 min: 96 polls × 2.5s. Longer tracks / busy servers need the headroom.
-    for (let i = 0; i < 96; i++) {
-      if (i) await new Promise((r) => setTimeout(r, 2500));
-      let p;
-      try {
-        p = await api(`/api/download-progress?progressUrl=${encodeURIComponent(st.progressUrl)}`);
-      } catch {
-        continue; // transient network hiccup — keep polling
-      }
-      if (p.done && p.url) { url = p.url; break; }
-      if (p.failed) { failReason = String(p.text || '').trim(); break; } // converter gave up
-      const raw = Number(p.progress) || 0;
-      const pct = Math.min(99, Math.max(0, Math.round(raw / 10)));
-      if (pct !== lastProg) {
-        lastProg = pct;
-        toast(pct <= 5 && p.text ? String(p.text) : `Converting "${song.title}"… ${pct}%`);
-      }
-    }
-    if (!url) {
-      throw new DownloadError(failReason
-        ? `Download failed: ${failReason}`
-        : 'Download timed out — the converter took too long. Try again.');
-    }
-
-    toast(`Downloading "${song.title}"…`);
-    const name = downloadFilename(song);
-    try {
-      const r = await fetch(url, { mode: 'cors' });
-      if (!r.ok) throw new Error('fetch');
-      const blob = await r.blob();
-      const obj = URL.createObjectURL(blob);
-      clickDownload(obj, name);
-      setTimeout(() => URL.revokeObjectURL(obj), 8000);
-    } catch {
-      // cross-origin fetch blocked by CORS — hand the direct URL to the browser,
-      // which downloads it natively
-      clickDownload(url, name);
-    }
-    toast('Download started');
-  } catch (e) {
-    toast(e instanceof DownloadError ? e.message : 'Download failed — try again later');
-  } finally {
-    activeDownloads.delete(song.videoId);
-  }
-}
-
-/* ---- volume + mute (single source of truth) ---- */
 function volumeIconId(vol, muted) {
   if (muted || vol <= 0) return 'i-volume-mute';
   if (vol < 50) return 'i-volume-low';
   return 'i-volume';
 }
-function applyVolumeUI() {
-  const vol = Player.muted ? 0 : Number(store.get('vol', 100));
-  if (Player.yt && Player.ready) { try { Player.yt.setVolume(vol); } catch {} }
-  const la = localAudio();
-  if (la) la.volume = Math.max(0, Math.min(1, vol / 100));
+function applyVolumeUI(opts = {}) {
+  const saved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
+  const vol = Player.muted ? 0 : saved;
+  const nativeVol = hasNativeVolume();
+  if (nativeVol) {
+    if (opts.syncNative !== false) {
+      try { window.BreAndroid.setMediaVolume(vol); } catch {}
+    }
+    const swVol = vol > 0 ? 100 : 0;
+    if (Player.yt && Player.ready) { try { Player.yt.setVolume(swVol); } catch {} }
+    const la = localAudio();
+    if (la) la.volume = swVol / 100;
+  } else {
+    if (Player.yt && Player.ready) { try { Player.yt.setVolume(vol); } catch {} }
+    const la = localAudio();
+    if (la) la.volume = Math.max(0, Math.min(1, vol / 100));
+  }
   const mv = $('#mini-volume'); if (mv) mv.value = vol;
   const nv = $('#np-volume'); if (nv) nv.value = vol;
-  const icId = volumeIconId(Number(store.get('vol', 100)), Player.muted);
-  $$('#mini-mute use, #np-mute use').forEach((u) => u.setAttribute('href', '#' + icId));
-  [$('#mini-mute'), $('#np-mute')].forEach((b) => {
+  const icId = volumeIconId(saved, Player.muted);
+  $$('#mini-mute use, #np-mute use, #np-vol-btn use, #tb-vol-btn use, #home-vol-btn use').forEach((u) => u.setAttribute('href', '#' + icId));
+  [$('#mini-mute'), $('#np-mute'), $('#np-vol-btn'), $('#tb-vol-btn'), $('#home-vol-btn')].forEach((b) => {
     if (!b) return;
     b.classList.toggle('on', Player.muted);
-    b.title = Player.muted ? 'Unmute (M)' : 'Mute (M)';
+    if (b.id === 'mini-mute' || b.id === 'np-mute') b.title = Player.muted ? `${t('unmute')} (M)` : `${t('mute')} (M)`;
   });
+  const npVolLbl = $('#np-vol-lbl');
+  if (npVolLbl) npVolLbl.textContent = Player.muted ? '0%' : `${vol}%`;
+  const vRange = $('#vol-modal-range');
+  if (vRange) vRange.value = vol;
+  const vPct = $('#vol-modal-pct');
+  if (vPct) vPct.textContent = `${vol}%`;
+  const vMute = $('#vol-modal-mute');
+  if (vMute) {
+    vMute.classList.toggle('on', Player.muted);
+    vMute.innerHTML = icon(icId) + `<span>${esc(Player.muted ? t('unmute') : t('mute'))}</span>`;
+  }
+  $$('.vol-chip').forEach((c) => c.classList.toggle('active', Number(c.dataset.vol) === vol));
 }
 function toggleMute() {
   if (!Player.muted) {
@@ -947,14 +930,24 @@ function toggleMute() {
   }
   store.set('muted', Player.muted);
   applyVolumeUI();
-  toast(Player.muted ? 'Muted' : 'Unmuted');
+  toast(Player.muted ? t('muted') : t('unmuted'));
 }
 /* dragging either slider sets the real volume and clears mute */
 function onVolumeInput(value) {
-  const v = Math.max(0, Math.min(100, Number(value) || 0));
+  const v = Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
   store.set('vol', v);
   Player.muted = v <= 0;
   store.set('muted', Player.muted);
   if (v > 0) Player.preMuteVol = v;
   applyVolumeUI();
 }
+/* Android physical volume button callback -> update UI without looping back to setMediaVolume */
+window.__breVolumeChange = (pct) => {
+  const v = Math.max(0, Math.min(100, Math.round(Number(pct))));
+  if (!Number.isFinite(v)) return;
+  store.set('vol', v);
+  Player.muted = v <= 0;
+  store.set('muted', Player.muted);
+  if (v > 0) Player.preMuteVol = v;
+  applyVolumeUI({ syncNative: false });
+};

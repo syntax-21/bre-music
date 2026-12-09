@@ -69,7 +69,10 @@ function openNowPlayingMore() {
   const abLabel = Player.abLoop && Player.abLoop.a !== null
     ? (Player.abLoop.b !== null ? `${t('ab_loop')} · ${fmtTime(Player.abLoop.a)}–${fmtTime(Player.abLoop.b)}` : `${t('ab_loop')} · A=${fmtTime(Player.abLoop.a)}`)
     : t('ab_loop');
+  const volSaved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
+  const volCur = Player.muted ? 0 : volSaved;
   body.innerHTML = `
+    ${row('vol', volumeIconId(volSaved, Player.muted), `${t('volume')} · ${Player.muted ? t('muted') : `${volCur}%`}`, Player.muted)}
     ${row('dl', 'i-download', t('download'))}
     ${row('share', 'i-share', t('share'))}
     ${row('eq', 'i-eq', `${t('equalizer')} · ${(store.get('eq_preset', 'flat') || 'flat').toUpperCase()}`, (store.get('eq_preset', 'flat') !== 'flat') || (Number(store.get('eq_bass', 0)) > 0))}
@@ -86,6 +89,7 @@ function openNowPlayingMore() {
     ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', t('update_app')) : ''}`;
   $$('[data-npact]', body).forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.npact;
+    if (a === 'vol') { openVolumeModal(); return; }
     if (a === 'eq') { openEqualizerModal(); return; }
     if (a === 'ab') { openAbLoopModal(); return; }
     if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch {} return; }
@@ -162,7 +166,7 @@ async function shareSong(song) {
       const ta = document.createElement('textarea');
       ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
     }
-    toast('Link copied');
+    toast(t('link_copied'));
   } catch {
     toast(url);
   }
@@ -197,11 +201,11 @@ function openSleepTimer() {
         userPause();
         Player.sleepTimer = null;
         $('#np-sleep') && $('#np-sleep').classList.remove('on');
-        toast('Sleep timer: paused');
+        toast(t('sleep_paused'));
       }, m * 60000);
       $('#np-sleep') && $('#np-sleep').classList.add('on');
-      toast(`Sleeping in ${m} min`);
-    } else toast('Sleep timer cancelled');
+      toast(`${t('sleep_timer')}: ${m} ${t('min_unit')}`);
+    } else toast(t('sleep_cancelled'));
     closeModal();
   };
   $$('#sl-presets .chip').forEach((c) => c.addEventListener('click', () => start(Number(c.dataset.m))));
@@ -312,7 +316,7 @@ function openRenamePlaylist(pid) {
     if (!name) { input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); return; }
     Library.renamePlaylist(pid, name);
     closeModal();
-    toast('Playlist renamed');
+    toast(t('playlist_renamed'));
     route();
   });
   $('#rn-cancel').addEventListener('click', closeModal);
@@ -339,7 +343,7 @@ function openDeletePlaylist(pid) {
   $('#dlpl-go').addEventListener('click', () => {
     Library.deletePlaylist(pid);
     closeModal();
-    toast('Playlist deleted');
+    toast(t('playlist_deleted'));
     go('#/library');
   });
   modal.classList.remove('hidden');
@@ -470,6 +474,49 @@ function openEqualizerModal() {
     applyEqualizer();
     syncNpMore();
   });
+  modal.classList.remove('hidden');
+}
+
+/* ---- Volume Setting Modal (native Android STREAM_MUSIC + web fallback) ---- */
+function openVolumeModal() {
+  const modal = $('#modal');
+  const body = $('#modal-body');
+  const actions = $('.modal-actions');
+  if (actions) actions.classList.remove('hidden');
+  $('#modal-title').textContent = t('volume');
+  if (window.BreAndroid && typeof window.BreAndroid.getMediaVolume === 'function') {
+    try {
+      const sysVol = Number(window.BreAndroid.getMediaVolume());
+      if (Number.isFinite(sysVol) && sysVol >= 0 && sysVol <= 100) {
+        store.set('vol', sysVol);
+        Player.muted = sysVol <= 0;
+        store.set('muted', Player.muted);
+        if (sysVol > 0) Player.preMuteVol = sysVol;
+      }
+    } catch {}
+  }
+  const saved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
+  const cur = Player.muted ? 0 : saved;
+  const isNative = hasNativeVolume();
+  const icId = volumeIconId(saved, Player.muted);
+  body.innerHTML = `
+    <div class="vol-modal-head">
+      <button type="button" id="vol-modal-mute" class="pill-btn${Player.muted ? ' on' : ''}">${icon(icId)}<span>${esc(Player.muted ? t('unmute') : t('mute'))}</span></button>
+      <span id="vol-modal-pct" class="vol-modal-pct">${cur}%</span>
+    </div>
+    <div class="eq-slider-row vol-slider-row">
+      <input id="vol-modal-range" type="range" min="0" max="100" value="${cur}" aria-label="${esc(t('volume'))}" />
+    </div>
+    <div class="eq-presets vol-presets">
+      ${[0, 25, 50, 75, 100].map((v) => `<button type="button" class="chip vol-chip${cur === v ? ' active' : ''}" data-vol="${v}">${v}%</button>`).join('')}
+    </div>
+    <div class="eq-note">${esc(isNative ? t('vol_note_native') : t('vol_note_web'))}</div>
+  `;
+  const slider = $('#vol-modal-range', body);
+  slider.addEventListener('input', () => onVolumeInput(slider.value));
+  $('#vol-modal-mute', body).addEventListener('click', () => toggleMute());
+  $$('.vol-chip', body).forEach((btn) => btn.addEventListener('click', () => onVolumeInput(Number(btn.dataset.vol))));
+  applyVolumeUI({ syncNative: false });
   modal.classList.remove('hidden');
 }
 

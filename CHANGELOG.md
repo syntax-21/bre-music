@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0
+Pengaturan volume Android native, seekbar lock-screen, peningkatan keamanan, dan pemecahan modul kode.
+
+- Fitur: pengaturan volume Android native (`AudioManager.STREAM_MUSIC`) lengkap dengan modal slider, preset cepat (0%–100%), bisukan, tombol akses cepat di Beranda & Now Playing, serta sinkronisasi langsung dengan tombol volume fisik HP.
+- Fitur: seekbar notifikasi / lock-screen Android kini menampilkan durasi, posisi, dan kecepatan pemutaran, serta mendukung geser posisi (seek) langsung dari layar kunci.
+- Perbaikan: Crossfade tidak lagi bentrok dengan episode Podcast, A–B Loop, atau perpindahan lagu cepat; tombol Play/Pause dan cover di System PiP kini berfungsi untuk lagu offline; sinkronisasi status pemutaran ke lock-screen lebih cepat.
+- Perbaikan: terjemahan otomatis judul topik Podcast sesuai bahasa aktif dan lokalisasi seluruh pesan toast.
+- Keamanan: pembatasan origin WebView Android (`isTrustedOrigin` pada seluruh metode `BreAndroidBridge`), validasi URL cover (`safeCover`), validasi tautan playlist bagikan & restore backup, serta proteksi SSRF/timeout & header keamanan pada API backend.
+- Internal: pemecahan file besar (`server.js`, `i18n.js`, `styles.css`, `MainActivity.kt`) menjadi modul-modul kecil dan lazy-loading file bahasa di `public/i18n/`.
+
 ## v1.0.1
 Perbaikan antrian playlist, pemutaran saat layar mati, notifikasi update, lirik Driving Mode, dan dukungan podcast.
 

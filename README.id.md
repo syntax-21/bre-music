@@ -31,8 +31,9 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 
 ## Fitur
 
-### Pemutaran & Audio
+### Pemutaran, Podcast & Audio
 - Pemutaran streaming lewat YouTube IFrame dengan kontrol antrian (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, kecepatan `0.5×–2×`, *Sleep timer*, dan *SponsorBlock*).
+- Dukungan Podcast: halaman **Podcast** (`/api/podcasts`), filter pencarian *Podcast* & *Episode*, tombol lompat `-15d` / `+30d`, serta simpan posisi terakhir per episode (`podpos`).
 - Pemulihan otomatis saat stream berhenti (*watchdog* retry/skip saat *stalled* dan lanjut otomatis saat koneksi kembali).
 - Crossfade antar lagu (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Mode Berkendara (*Driving Mode* dengan *Wake Lock*), *Audio Visualizer*, dan *Floating Widget / Picture-in-Picture*.
 - Equalizer 7 preset + *Bass Boost* (menggunakan API DSP hardware Android saat dijalankan di APK).
@@ -41,7 +42,7 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 ### Lirik & Bahasa
 - Pencarian lirik sinkron (LRC) dan teks biasa dari beberapa sumber: YouTube Music, LRCLIB, NetEase, KuGou, dan lyrics.ovh (dengan normalisasi judul via Deezer).
 - Pencocokan judul/artis/durasi untuk mengurangi lirik salah, ditambah pengaturan *offset* timing (`-0.5s` / `+0.5s`), mode karaoke, pencarian lirik manual, dan ekspor gambar kartu lirik (`1080×1350` PNG).
-- Terjemahan UI dan lirik untuk **48 bahasa**: 8 bahasa diterjemahkan manual (`en`, `id`, `ms`, `ja`, `ko`, `zh-CN`, `es`, `ar`) dan 40 bahasa lainnya diterjemahkan otomatis dari bahasa Inggris lalu disimpan di cache lokal. Bahasa yang tidak didukung langsung oleh YouTube Music (seperti `jw` dan `su`) otomatis memakai fallback `hl=id` agar halaman tetap termuat.
+- Terjemahan UI dan lirik untuk **48 bahasa**: 8 preset terjemahan manual (`en` bawaan + lazy-load `public/i18n/{id,ms,ja,ko,zh-CN,es,ar}.json`) dan 40 bahasa lainnya diterjemahkan otomatis dari bahasa Inggris lalu disimpan di cache lokal. Bahasa yang tidak didukung langsung oleh YouTube Music (seperti `jw` dan `su`) otomatis memakai fallback `hl=id` sambil melokalisasi judul rak.
 - Dukungan arah teks RTL (`ar`, `he`, `fa`, `ur`).
 
 ### Koleksi & Offline
@@ -50,9 +51,9 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 - Playlist lokal dengan opsi ganti sampul, tautan berbagi (`#/sharepl/...`), ekspor kartu statistik putar (`1080×1350` PNG), serta Backup/Restore JSON.
 
 ### Android APK (`v1.0.0`)
-- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang, notifikasi media (`MediaSessionCompat`), *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
+- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang (`WakeLock` + `WifiLock` + pemulihan layar mati), notifikasi media (`MediaSessionCompat`) lengkap dengan durasi & seek bar lock screen, *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
 - Tema gelap/terang tersinkronisasi dengan warna *status bar* dan *navigation bar* Android.
-- Pengecekan versi baru dari GitHub Releases (otomatis saat buka atau manual lewat tombol **Update**) dan unduh APK langsung di dalam aplikasi, termasuk deteksi perbedaan tanda tangan APK.
+- Pengecekan versi baru dari GitHub Releases (saat buka, berkala di latar belakang lewat `UpdateNotifier`, atau manual lewat tombol **Update**) dan unduh APK langsung di dalam aplikasi, termasuk deteksi perbedaan tanda tangan APK.
 - Opsional: pelaporan perangkat (`ANDROID_ID` ter-hash, model, versi OS/APK, IP, kota/negara) ke Turso dan notifikasi Telegram saat install baru atau update versi.
 
 ---
@@ -154,7 +155,7 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 
 | Endpoint | Metode | Deskripsi |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods` | `GET` | Katalog beranda, tangga lagu, mood/genre (`?hl=`) |
+| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Katalog beranda, tangga lagu, mood/genre, dan topik podcast (`?hl=`) |
 | `/api/search`, `/api/suggest` | `GET` | Pencarian & saran kata kunci (`?q=`, `?filter=`, `?hl=`) |
 | `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, detail album/artis/playlist (`?hl=`) |
 | `/api/lyrics` | `GET` | Pengambilan lirik sinkron & teks biasa multi-sumber |
@@ -172,12 +173,26 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 
 ```text
 bre-music/
+├── lib/
+│   ├── utils.js
+│   ├── ytm.js
+│   ├── media.js
+│   ├── lyrics.js
+│   ├── translate.js
+│   └── devices.js
 ├── public/
 │   ├── index.html
 │   ├── app.js
-│   ├── styles.css
 │   ├── manifest.webmanifest
 │   ├── sw.js
+│   ├── css/
+│   │   ├── base.css
+│   │   ├── views.css
+│   │   ├── player.css
+│   │   ├── modals.css
+│   │   └── responsive.css
+│   ├── i18n/
+│   │   └── {id,ms,ja,ko,zh-CN,es,ar}.json
 │   └── js/
 │       ├── core.js
 │       ├── i18n.js
@@ -200,6 +215,11 @@ bre-music/
 │           ├── AndroidManifest.xml
 │           ├── java/com/bremusic/app/
 │           │   ├── MainActivity.kt
+│           │   ├── AppUpdater.kt
+│           │   ├── UpdateNotifier.kt
+│           │   ├── DeviceRegistrar.kt
+│           │   ├── AudioEffectsController.kt
+│           │   ├── FileSaver.kt
 │           │   ├── BackgroundWebView.kt
 │           │   ├── MusicPlaybackService.kt
 │           │   └── BreMusicWidgetProvider.kt

@@ -5,8 +5,8 @@ const Library = {
   isFav(id) { return this.favorites.some((s) => s.videoId === id); },
   toggleFav(song) {
     let f = this.favorites;
-    if (this.isFav(song.videoId)) { f = f.filter((s) => s.videoId !== song.videoId); toast('Removed from favorites'); }
-    else { f.unshift(song); toast('Added to favorites'); }
+    if (this.isFav(song.videoId)) { f = f.filter((s) => s.videoId !== song.videoId); toast(t('removed_favorites')); }
+    else { f.unshift(song); toast(t('added_favorites')); }
     store.set('fav', f);
     updateLikeButtons();
     renderSidebarLibrary();
@@ -57,8 +57,8 @@ const Library = {
   isSaved(browseId) { return this.saved.some((s) => s.browseId === browseId); },
   toggleSaved(item) {
     let sv = this.saved;
-    if (this.isSaved(item.browseId)) { sv = sv.filter((s) => s.browseId !== item.browseId); toast('Removed from library'); }
-    else { sv.unshift(item); toast('Saved to library'); }
+    if (this.isSaved(item.browseId)) { sv = sv.filter((s) => s.browseId !== item.browseId); toast(t('removed_library')); }
+    else { sv.unshift(item); toast(t('saved_library')); }
     store.set('sav', sv);
     renderSidebarLibrary();
   },
