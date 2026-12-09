@@ -318,7 +318,21 @@ body.hq-audio #yt-player {
   #nowplaying .np-tab { padding: 5px 9px; font-size: 11.5px; }
   #nowplaying .np-tab .ic { display: none; }
   #nowplaying .np-body { min-height: 0; }
-  #nowplaying .np-pane { padding: 6px 0 0; }
+  #nowplaying .np-pane { padding: 6px 0 0; overflow-x: hidden; }
+  #nowplaying #queue-list,
+  #nowplaying #related-list { padding: 2px 0; }
+  #nowplaying .track { gap: 10px; padding: 6px 6px; width: 100%; }
+  #nowplaying .track img,
+  #nowplaying .track .art-ph-track { width: 38px; height: 38px; flex-shrink: 0; }
+  #nowplaying .track .tmeta { min-width: 0; flex: 1; overflow: hidden; }
+  #nowplaying .track .tt { font-size: 13.5px; }
+  #nowplaying .track .ts { font-size: 12px; margin-top: 2px; }
+  #nowplaying .track .tdur { min-width: 0; font-size: 11.5px; flex-shrink: 0; }
+  #nowplaying .track .tdur:empty { display: none; }
+  #nowplaying .track .tbtn { display: none; }
+  #nowplaying .track .btn-more { display: inline-flex !important; opacity: 0.72; flex-shrink: 0; padding: 5px; }
+  #nowplaying .track:hover .btn-more,
+  #nowplaying .track.playing .btn-more { opacity: 1; }
   #nowplaying #np-player.active {
     justify-content: flex-start;
     align-items: stretch;
