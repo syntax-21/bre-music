@@ -66,9 +66,12 @@
     overscroll-behavior: contain;
   }
   #nav-mobile .nav-item {
-    flex: 1; flex-direction: column; gap: 4px; font-size: 10.5px; padding: 8px 0;
+    flex: 1; min-width: 0; flex-direction: column; gap: 4px; font-size: 10.5px; padding: 6px 2px;
     justify-content: center; align-items: center; border-radius: 0; font-weight: 600;
-    min-height: var(--navm-h);
+    min-height: var(--navm-h); text-align: center; line-height: 1.15;
+  }
+  #nav-mobile .nav-item span {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   #nav-mobile .nav-item .ic {
     width: 22px; height: 22px; flex-shrink: 0;
@@ -118,13 +121,16 @@
   #np-player.active {
     justify-content: space-evenly;
     gap: 8px;
-    overflow: hidden;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
     padding: 4px 0 6px;
   }
+  #np-player.active::-webkit-scrollbar { display: none; }
   .np-art-wrap {
-    width: min(84vw, 46vh);
-    max-width: 420px;
-    flex-shrink: 1;
+    width: min(82vw, 42vh, max(140px, calc(100vh - 415px)));
+    max-width: 400px;
+    flex-shrink: 0;
   }
   #np-title {
     font-size: 22px;
@@ -264,6 +270,9 @@ html[data-theme="light"] #nowplaying .np-tab.active {
 }
 html[data-theme="light"] #np-lyrics {
   background: rgba(0, 0, 0, 0.035);
+}
+html[data-theme="light"] .lyrics-tools {
+  border-bottom-color: rgba(0, 0, 0, 0.08);
 }
 html[data-theme="light"] .lyric-line {
   color: var(--lyric-dim);
