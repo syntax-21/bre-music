@@ -59,6 +59,7 @@ function renderNav() {
   renderSidebarLibrary();
 }
 function setActiveNav(id) {
+  document.body.classList.toggle('on-search', id === 'search');
   $$('.nav-item').forEach((el) => {
     const active = el.dataset.id === id;
     el.classList.toggle('active', active);
