@@ -27,7 +27,7 @@ function openSongMenu(song, opts = {}) {
     ${row('queue', 'i-queue', t('add_queue'))}
     ${row('fav', liked ? 'i-heart-f' : 'i-heart-o', liked ? t('favorited') : t('favorite'))}
     ${row('pl', 'i-plus', t('add_to_playlist'))}
-    ${row('dl', 'i-download', t('download'))}
+    ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
     ${row('share', 'i-share', t('share'))}
     ${row('artist', 'i-search', t('go_to_artist'))}
     ${inUserQ ? `${row('up', 'i-chev-up', t('move_up'), isFirst)}${row('dn', 'i-chev-down', t('move_down'), isLast)}${row('rm', 'i-x', t('remove_from_queue'))}` : ''}
@@ -73,7 +73,7 @@ function openNowPlayingMore() {
   const volCur = Player.muted ? 0 : volSaved;
   body.innerHTML = `
     ${row('vol', volumeIconId(volSaved, Player.muted), `${t('volume')} · ${Player.muted ? t('muted') : `${volCur}%`}`, Player.muted)}
-    ${row('dl', 'i-download', t('download'))}
+    ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
     ${row('share', 'i-share', t('share'))}
     ${row('eq', 'i-eq', `${t('equalizer')} · ${(store.get('eq_preset', 'flat') || 'flat').toUpperCase()}`, (store.get('eq_preset', 'flat') !== 'flat') || (Number(store.get('eq_bass', 0)) > 0))}
     ${row('cf', 'i-repeat', cf ? `${t('crossfade')} · ${cf}s` : `${t('crossfade')} · ${t('off')}`, cf > 0)}
