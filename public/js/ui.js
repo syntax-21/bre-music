@@ -362,7 +362,7 @@ function trackRowHTML(it, playing = false, extraBtn = '') {
     <button class="tbtn btn-fav" title="${esc(t('favorite'))}">${icon(Library.isFav(it.videoId) ? 'i-heart-f' : 'i-heart-o')}</button>
     <button class="tbtn btn-queue" title="${esc(t('add_queue'))}">${icon('i-queue')}</button>
     <button class="tbtn btn-addpl" title="${esc(t('add_to_playlist'))}">${icon('i-plus')}</button>
-    <button class="tbtn btn-dl" title="${esc(t('download'))}">${icon('i-download')}</button>
+    ${ENABLE_MP3_DOWNLOAD ? `<button class="tbtn btn-dl" title="${esc(t('download'))}">${icon('i-download')}</button>` : ''}
     <button class="tbtn btn-more" title="${esc(t('more'))}">${icon('i-more')}</button>
     ${extraBtn}
   </div>`;
