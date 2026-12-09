@@ -322,23 +322,23 @@ body.hq-audio #yt-player {
   #nowplaying #np-player.active {
     justify-content: flex-start;
     align-items: stretch;
-    gap: clamp(6px, 1.4vh, 12px);
+    gap: clamp(6px, 1.1vh, 10px);
     overflow-y: auto;
     overflow-x: hidden;
     scrollbar-width: none;
-    padding-bottom: 4px;
+    padding-bottom: 6px;
   }
   #nowplaying #np-player.active::-webkit-scrollbar { display: none; }
   #nowplaying .np-art-wrap {
-    width: min(100%, calc(100vh - 410px));
-    min-width: 148px;
-    max-width: 312px;
-    flex-shrink: 1;
+    width: min(100%, 312px, max(136px, calc(100vh - 495px)));
+    max-width: 100%;
+    flex-shrink: 0;
     align-self: center;
   }
   #nowplaying .np-meta { text-align: left; flex-shrink: 0; }
   #nowplaying #np-title {
-    font-size: 16px;
+    font-size: 15.5px;
+    line-height: 1.25;
     text-align: left;
     padding: 0;
     display: -webkit-box;
@@ -346,10 +346,10 @@ body.hq-audio #yt-player {
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  #nowplaying #np-artist { text-align: left; padding: 0; }
+  #nowplaying #np-artist { text-align: left; padding: 0; font-size: 13.5px; }
   #nowplaying .np-seek { max-width: none; flex-shrink: 0; }
   #nowplaying .np-controls { gap: 12px; justify-content: center; flex-shrink: 0; }
-  #nowplaying .play-big { width: 52px; height: 52px; }
+  #nowplaying .play-big { width: 48px; height: 48px; }
   #nowplaying .np-actions {
     gap: 8px;
     flex-wrap: nowrap;
@@ -367,7 +367,8 @@ body.hq-audio #yt-player {
   #nowplaying #np-quality span { display: inline; font-size: 11px; font-weight: 800; }
   #nowplaying .np-volume { display: none; }
   #nowplaying .np-vol-pill { display: none; }
-  #nowplaying #np-lyric-preview { max-width: none; text-align: left; font-size: 12.5px; }
+  #nowplaying #np-lyric-preview { max-width: none; text-align: left; font-size: 12px; flex-shrink: 0; }
+  #nowplaying #np-lyric-preview:empty { display: none; }
   body.np-open.has-player #nowplaying { margin-bottom: var(--player-h); }
 }
 
