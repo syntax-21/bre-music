@@ -104,6 +104,8 @@ body.podcast-mode #np-shuffle, body.podcast-mode #np-repeat { display: none; }
 /* ---------- now playing ---------- */
 #nowplaying {
   position: fixed; inset: 0; z-index: 60;
+  overflow: hidden;
+  overflow: clip;
   /* base tinted with the current cover's accent colour, fading to dark —
      so the whole Now Playing screen takes on the song's colour (Spotify) */
   background:
@@ -202,8 +204,9 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 #np-lyrics {
   background: linear-gradient(180deg, rgba(0,0,0,.15), rgba(0,0,0,.42));
   border-radius: 12px;
+  overflow: hidden;
 }
-#lyrics-container { flex: 1; overflow-y: auto; padding: 28vh 16px; scroll-behavior: smooth; }
+#lyrics-container { position: relative; min-height: 0; flex: 1; overflow-y: auto; padding: 28vh 16px; scroll-behavior: smooth; }
 .lyric-line {
   font-size: clamp(20px, 3.2vw, 28px); font-weight: 800;
   color: rgba(255, 255, 255, 0.42); padding: 9px 4px; cursor: pointer;
@@ -233,7 +236,7 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 }
 .lyrics-manual-form input:focus { border-color: var(--accent-bright); }
 .lyrics-manual-form input::placeholder { color: rgba(255,255,255,.5); }
-#lyrics-source { font-size: 11px; color: rgba(255,255,255,.4); text-align: center; padding: 6px 0 0; }
+#lyrics-source { font-size: 11px; color: rgba(255,255,255,.4); text-align: center; padding: 6px 8px 8px; flex-shrink: 0; }
 
 /* karaoke (big lyrics) + translation toolbar */
 #np-lyrics { position: relative; }
