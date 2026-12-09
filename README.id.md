@@ -35,8 +35,8 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 - Pemutaran streaming lewat YouTube IFrame dengan kontrol antrian (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, kecepatan `0.5×–2×`, *Sleep timer*, dan *SponsorBlock*).
 - Dukungan Podcast: halaman **Podcast** (`/api/podcasts`), filter pencarian *Podcast* & *Episode*, tombol lompat `-15d` / `+30d`, serta simpan posisi terakhir per episode (`podpos`).
 - Pemulihan otomatis saat stream berhenti (*watchdog* retry/skip saat *stalled* dan lanjut otomatis saat koneksi kembali).
-- Crossfade antar lagu (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Mode Berkendara (*Driving Mode* dengan *Wake Lock*), *Audio Visualizer*, dan *Floating Widget / Picture-in-Picture*.
-- Equalizer 7 preset + *Bass Boost* (menggunakan API DSP hardware Android saat dijalankan di APK).
+- Crossfade antar lagu (`Off`, `3s`, `5s`, `8s`, `10s`; otomatis dilewati saat Podcast atau A–B Loop aktif), A–B Loop, Mode Berkendara (*Driving Mode* dengan *Wake Lock* dan tampilan lirik + terjemahan), *Audio Visualizer*, dan *Floating Widget / Picture-in-Picture*.
+- Equalizer 7 preset, *Bass Boost* (API DSP hardware Android), serta menu Volume dalam aplikasi (mengatur `STREAM_MUSIC` Android langsung dan sinkron dengan tombol volume fisik).
 - Unduh MP3 melalui layanan konverter pihak ketiga (`/api/download-start`).
 
 ### Lirik & Bahasa
@@ -50,8 +50,10 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 - Impor link publik Spotify (`playlist`, `album`, `track`) dan YouTube/YouTube Music, lalu dicocokkan ke katalog YouTube Music.
 - Playlist lokal dengan opsi ganti sampul, tautan berbagi (`#/sharepl/...`), ekspor kartu statistik putar (`1080×1350` PNG), serta Backup/Restore JSON.
 
-### Android APK (`v1.0.0`)
-- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang (`WakeLock` + `WifiLock` + pemulihan layar mati), notifikasi media (`MediaSessionCompat`) lengkap dengan durasi & seek bar lock screen, *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
+### Android APK (`v1.1.0`)
+- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang (`WakeLock` + `WifiLock` + pemulihan layar mati), notifikasi media (`MediaSessionCompat`) lengkap dengan durasi, kecepatan putar & seek bar lock screen, *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
+- Pengaturan volume media Android native (`AudioManager.STREAM_MUSIC`) dengan tombol akses cepat di Beranda dan Now Playing, tersinkron dua arah dengan tombol volume fisik HP.
+- Pengamanan origin pada WebView dan `BreAndroidBridge` (frame utama terkunci pada `BASE_URL`, tautan eksternal dibuka di browser luar).
 - Tema gelap/terang tersinkronisasi dengan warna *status bar* dan *navigation bar* Android.
 - Pengecekan versi baru dari GitHub Releases (saat buka, berkala di latar belakang lewat `UpdateNotifier`, atau manual lewat tombol **Update**) dan unduh APK langsung di dalam aplikasi, termasuk deteksi perbedaan tanda tangan APK.
 - Opsional: pelaporan perangkat (`ANDROID_ID` ter-hash, model, versi OS/APK, IP, kota/negara) ke Turso dan notifikasi Telegram saat install baru atau update versi.
@@ -109,7 +111,7 @@ Source Android berada di direktori `android/`.
 
 ### Via GitHub Actions
 
-Workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) berjalan saat ada push ke `main` pada folder `android/` (atau dijalankan manual lewat tab **Actions**) lalu mempublikasikan APK ke **GitHub Releases** sesuai `versionName` di `android/app/build.gradle.kts`.
+Workflow [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) berjalan saat ada push ke `main` pada folder `android/`, `CHANGELOG.md`, atau file workflow-nya (atau dijalankan manual lewat tab **Actions**) lalu mempublikasikan APK ke **GitHub Releases** sesuai `versionName` di `android/app/build.gradle.kts`.
 
 Agar setiap update APK bisa langsung menimpa versi lama tanpa perlu hapus aplikasi terlebih dahulu, gunakan keystore rilis tetap:
 
@@ -151,7 +153,7 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 
 ---
 
-## Endpoint API (`server.js`)
+## Endpoint API (`server.js` + `lib/`)
 
 | Endpoint | Metode | Deskripsi |
 | --- | --- | --- |
