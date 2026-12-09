@@ -344,7 +344,10 @@ function updateLyricHighlight(cur) {
     el.classList.toggle('past', i < idx);
   });
   const active = c.querySelector('.lyric-line.active');
-  if (active && $('#np-lyrics').classList.contains('active')) active.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (active && c && $('#np-lyrics').classList.contains('active')) {
+    const target = active.offsetTop - (c.clientHeight / 2) + (active.offsetHeight / 2);
+    c.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+  }
   const line = idx >= 0 ? L.lines[idx].text : '';
   const tr = idx >= 0 && Player.lyricsLang && L.translatedLang === Player.lyricsLang && L.translatedLines ? (L.translatedLines[idx] || '') : '';
   const preview = tr && tr.toLowerCase() !== line.toLowerCase() ? `${line} — ${tr}` : line;
