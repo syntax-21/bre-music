@@ -35,8 +35,8 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 - Streaming playback via YouTube IFrame with queue controls (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, playback speed `0.5×–2×`, *Sleep timer*, and *SponsorBlock*).
 - Podcast support: dedicated **Podcasts** section (`/api/podcasts`), search filters for *Podcasts* and *Episodes*, `-15s` / `+30s` skip buttons, and automatic resume position per episode (`podpos`).
 - Stall watchdog that attempts stream recovery/skip on stalled playback and resumes when network connectivity returns.
-- Crossfade (`Off`, `3s`, `5s`, `8s`, `10s`), A–B Loop, Driving Mode (with *Wake Lock*), Audio Visualizer, and Floating Widget / Picture-in-Picture.
-- 7-preset Equalizer and Bass Boost (uses native Android hardware DSP effects in the APK).
+- Crossfade (`Off`, `3s`, `5s`, `8s`, `10s`; skipped during podcasts and active A–B loops), A–B Loop, Driving Mode (with *Wake Lock* and live lyrics + translation), Audio Visualizer, and Floating Widget / Picture-in-Picture.
+- 7-preset Equalizer, Bass Boost (native Android hardware DSP effects), and in-app Volume modal (controls Android `STREAM_MUSIC` directly and syncs with physical volume buttons).
 - MP3 download via a third-party converter endpoint (`/api/download-start`).
 
 ### Lyrics & Localization
@@ -50,8 +50,10 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 - Public link import from Spotify (`playlist`, `album`, `track`) and YouTube/YouTube Music, matched against the YouTube Music catalog.
 - Local playlists with custom cover upload, shareable playlist links (`#/sharepl/...`), listening stats card export (`1080×1350` PNG), and JSON Backup/Restore.
 
-### Android APK (`v1.0.0`)
-- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback (`WakeLock` + `WifiLock` + screen-toggle recovery), `MediaSessionCompat` lock-screen controls with duration & seek bar, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
+### Android APK (`v1.1.0`)
+- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback (`WakeLock` + `WifiLock` + screen-toggle recovery), `MediaSessionCompat` lock-screen controls with duration, playback speed & seek bar, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
+- Native Android media volume control (`AudioManager.STREAM_MUSIC`) with quick-access buttons in Home and Now Playing, synced bidirectionally with hardware volume keys.
+- Origin-guarded `BreAndroidBridge` and WebView navigation (main frame locked to `BASE_URL`, third-party links open externally).
 - Light/dark theme synced with Android system status and navigation bars.
 - In-app update check against GitHub Releases (on startup, periodically in the background via `UpdateNotifier`, or via the **Update** button) with direct APK download and signature mismatch detection.
 - Optional device registration (hashed `ANDROID_ID`, device model, OS/APK version, IP, city/country) stored in Turso with Telegram alerts for new installs and version updates.
@@ -109,7 +111,7 @@ Android source code lives in `android/`.
 
 ### Via GitHub Actions
 
-[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs on pushes to `main` touching `android/` (or manually from the **Actions** tab) and publishes the APK to **GitHub Releases** using `versionName` from `android/app/build.gradle.kts`.
+[`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) runs on pushes to `main` touching `android/`, `CHANGELOG.md`, or the workflow file (or manually from the **Actions** tab) and publishes the APK to **GitHub Releases** using `versionName` from `android/app/build.gradle.kts`.
 
 To allow seamless in-place APK upgrades without uninstalling the previous version, configure a persistent release keystore:
 
@@ -151,7 +153,7 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 
 ---
 
-## API Endpoints (`server.js`)
+## API Endpoints (`server.js` + `lib/`)
 
 | Endpoint | Method | Description |
 | --- | --- | --- |
