@@ -1,864 +1,448 @@
-/* Bre Music — Context menus, playlist/sleep/EQ/A-B loop modals & shareable Lyrics Card / Bre Wrapped PNG */
+/* Bre Music — Modals, stats, floating widget, toast & desktop Now Playing rail */
 
-/* ================= song overflow menu ================= */
-function openSongMenu(song, opts = {}) {
-  if (!song || !song.videoId) return;
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = displayTitle(song.title) || t('tab_song');
-  const liked = Library.isFav(song.videoId);
-  const qi = opts.qi;
-  const inUserQ = Number.isFinite(qi) && qi > Player.index && Player.queue[qi] && Player.queue[qi]._user;
-  const isFirst = inUserQ && (qi === Player.index + 1 || !(Player.queue[qi - 1] && Player.queue[qi - 1]._user));
-  const isLast = inUserQ && !(Player.queue[qi + 1] && Player.queue[qi + 1]._user);
-  const inPl = !!(opts.plId && Number.isFinite(opts.plIndex));
-  const pl = inPl ? Library.playlists.find((p) => p.id === opts.plId) : null;
-  const isPlFirst = inPl && opts.plIndex === 0;
-  const isPlLast = inPl && pl && opts.plIndex === pl.tracks.length - 1;
-  const row = (act, ic, label, disabled) =>
-    `<button type="button" class="modal-row${disabled ? ' disabled' : ''}" data-act="${act}"${disabled ? ' disabled' : ''}>${icon(ic)}<span>${esc(label)}</span></button>`;
-  body.innerHTML = `<div class="sm-head">
-      ${coverHTML(song.thumbnail, 'sm')}
-      <div class="sm-meta"><div class="sm-t">${esc(displayTitle(song.title))}</div><div class="sm-s">${esc(song.artist || song.subtitle || '')}</div></div>
-    </div>
-    ${row('next', 'i-next', t('play_next'))}
-    ${row('queue', 'i-queue', t('add_queue'))}
-    ${row('fav', liked ? 'i-heart-f' : 'i-heart-o', liked ? t('favorited') : t('favorite'))}
-    ${row('pl', 'i-plus', t('add_to_playlist'))}
-    ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
-    ${row('share', 'i-share', t('share'))}
-    ${row('artist', 'i-search', t('go_to_artist'))}
-    ${inUserQ ? `${row('up', 'i-chev-up', t('move_up'), isFirst)}${row('dn', 'i-chev-down', t('move_down'), isLast)}${row('rm', 'i-x', t('remove_from_queue'))}` : ''}
-    ${inPl ? `${row('plup', 'i-chev-up', t('move_up'), isPlFirst)}${row('pldn', 'i-chev-down', t('move_down'), isPlLast)}${row('plrm', 'i-x', t('remove_from_playlist'))}` : ''}`;
-  $$('[data-act]', body).forEach((b) => b.addEventListener('click', () => {
-    if (b.disabled) return;
-    const a = b.dataset.act;
-    if (a === 'next') queueSong(song, true);
-    else if (a === 'queue') queueSong(song, false);
-    else if (a === 'fav') Library.toggleFav(song);
-    else if (a === 'pl') { openAddToPlaylist(song); return; }
-    else if (a === 'dl') downloadSong(song);
-    else if (a === 'share') { shareSong(song); }
-    else if (a === 'artist') { goToArtist(song); }
-    else if (a === 'up') moveQueued(qi, -1);
-    else if (a === 'dn') moveQueued(qi, 1);
-    else if (a === 'rm') removeQueued(qi);
-    else if (a === 'plup') { if (Library.moveInPlaylist(opts.plId, opts.plIndex, -1)) route(); }
-    else if (a === 'pldn') { if (Library.moveInPlaylist(opts.plId, opts.plIndex, 1)) route(); }
-    else if (a === 'plrm') { Library.removeFromPlaylist(opts.plId, song.videoId); route(); }
-    closeModal();
-  }));
-  modal.classList.remove('hidden');
+/* modal */
+#modal { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); animation: modalFade 0.2s ease both; }
+#modal.hidden { display: none; }
+@keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
+.modal-card {
+  background: var(--card-hover); border-radius: 16px; padding: 24px;
+  width: min(92vw, 420px); max-height: 80vh; overflow-y: auto;
+  box-shadow: 0 16px 60px rgba(0, 0, 0, 0.45);
+  animation: popIn 0.26s var(--ease) both;
+}
+.modal-card h3 { margin-bottom: 16px; font-weight: 800; letter-spacing: -0.02em; }
+.modal-card input {
+  width: 100%; padding: 12px 14px; border-radius: 8px;
+  background: var(--hover-strong); border: none; color: var(--text); font-size: 14px;
+  margin-bottom: 10px; outline: none; font-weight: 500;
+}
+.modal-row { display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 11px 12px; border-radius: 8px; cursor: pointer; font-size: 14.5px; font-weight: 500; width: 100%; text-align: left; background: transparent; color: var(--text); border: 0; }
+.modal-row:hover { background: var(--hover-strong); }
+.modal-row.on { color: var(--accent-bright); font-weight: 700; }
+html[data-theme="light"] .modal-row.on { color: var(--accent); }
+.modal-row .ic { width: 18px; height: 18px; flex-shrink: 0; color: var(--muted); }
+.modal-row.on .ic { color: inherit; }
+.modal-row > span + span { margin-left: auto; }
+.pl-list-label {
+  font-size: 11.5px; font-weight: 800; color: var(--muted);
+  letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 6px 4px 8px;
+}
+.pl-pick {
+  gap: 12px; padding: 10px 10px;
+  background: var(--elevated);
+  margin-bottom: 6px;
+}
+.pl-pick:hover { background: var(--card); }
+.pl-pick-art, .pl-pick-ph {
+  width: 44px; height: 44px; border-radius: 6px;
+  object-fit: cover; background: var(--card); flex-shrink: 0;
+}
+.pl-pick-ph {
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #450af5 0%, #1db954 70%);
+  color: #fff;
+}
+.pl-pick-ph .ic { width: 20px; height: 20px; color: #fff; }
+.pl-pick-meta { min-width: 0; flex: 1; text-align: left; }
+.pl-pick-name {
+  display: block; font-size: 15px; font-weight: 800; color: var(--text);
+  letter-spacing: -0.02em; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pl-pick-count { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin-top: 3px; }
+/* add-to-playlist: membership indicator + find box */
+.pl-check { margin-left: auto; flex-shrink: 0; width: 20px; display: flex; align-items: center; justify-content: center; color: var(--accent-bright); }
+.pl-check .ic { width: 17px; height: 17px; }
+.pl-pick.in .pl-pick-name { color: var(--accent-bright); }
+.pl-pick-ph.liked { background: linear-gradient(135deg, #450af5 0%, #8d67ab 48%, #1db954 100%); }
+.pl-filter {
+  width: 100%; padding: 10px 14px; border-radius: 8px; margin-bottom: 10px;
+  background: var(--hover-strong); border: none; color: var(--text); font-size: 14px; outline: none; font-weight: 500;
+}
+.pl-filter::placeholder { color: var(--muted); }
+html[data-theme="light"] .pl-pick { background: #f4f4f4; }
+html[data-theme="light"] .pl-pick:hover { background: #ececec; }
+html[data-theme="light"] .pl-pick-name { color: #121212; }
+.modal-row.disabled, .modal-row[disabled] { opacity: 0.35; pointer-events: none; }
+.sm-head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.sm-head img { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--elevated); flex-shrink: 0; }
+.sm-meta { min-width: 0; }
+.sm-t { font-size: 15px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sm-s { font-size: 13px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-actions { margin-top: 14px; display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions.hidden { display: none; }
+
+.pl-form { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+.pl-form-cover {
+  width: 120px; height: 120px; border-radius: 12px; margin: 4px auto 18px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #450af5 0%, #1db954 55%, #c4efd9 100%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+.pl-form-cover .ic { width: 42px; height: 42px; color: #fff; fill: currentColor; }
+.pl-form-cover.im { background: linear-gradient(135deg, #e13300 0%, #ff8a00 50%, #ffd36b 100%); }
+.pl-form-label {
+  font-size: 12px; font-weight: 800; color: var(--muted);
+  letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px;
+}
+.modal-card .pl-form-input {
+  width: 100%; padding: 14px 16px; border-radius: 10px;
+  background: var(--elevated); border: none; color: var(--text);
+  font-size: 16px; font-weight: 600; outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  margin-bottom: 8px; transition: box-shadow 0.15s, background 0.15s;
+}
+.pl-form-input::placeholder { color: var(--subdued); font-weight: 500; }
+.pl-form-input:focus {
+  background: var(--card);
+  box-shadow: inset 0 0 0 2px var(--accent-bright);
+}
+.pl-form-input.shake { animation: plShake 0.38s ease; }
+@keyframes plShake {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+.pl-form-hint { font-size: 13px; color: var(--muted); font-weight: 500; margin-bottom: 18px; line-height: 1.4; }
+.pl-form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.pl-form-actions .pill-btn.primary { padding: 12px 22px; font-size: 14px; }
+.pl-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.pl-presets .chip { margin: 0; }
+.pl-presets .chip.active { background: var(--accent-bright); color: #000; }
+@media (max-width: 860px) {
+  .pl-form-cover { width: 100px; height: 100px; }
+  .pl-form-actions { flex-direction: column-reverse; }
+  .pl-form-actions .pill-btn { width: 100%; justify-content: center; }
 }
 
-function openNowPlayingMore() {
-  const song = focusedSong();
-  if (!song) return;
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = displayTitle(song.title) || t('more');
-  const row = (act, ic, label, on) =>
-    `<button type="button" class="modal-row${on ? ' on' : ''}" data-npact="${act}">${icon(ic)}<span>${esc(label)}</span></button>`;
-  const cf = Number(store.get('crossfade', 0)) || 0;
-  const vizOn = store.get('viz', true) !== false;
-  const abActive = !!(Player.abLoop && (Player.abLoop.a !== null || Player.abLoop.b !== null));
-  const abLabel = Player.abLoop && Player.abLoop.a !== null
-    ? (Player.abLoop.b !== null ? `${t('ab_loop')} · ${fmtTime(Player.abLoop.a)}–${fmtTime(Player.abLoop.b)}` : `${t('ab_loop')} · A=${fmtTime(Player.abLoop.a)}`)
-    : t('ab_loop');
-  const volSaved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
-  const volCur = Player.muted ? 0 : volSaved;
-  body.innerHTML = `
-    ${row('vol', volumeIconId(volSaved, Player.muted), `${t('volume')} · ${Player.muted ? t('muted') : `${volCur}%`}`, Player.muted)}
-    ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
-    ${row('share', 'i-share', t('share'))}
-    ${row('eq', 'i-eq', `${t('equalizer')} · ${(store.get('eq_preset', 'flat') || 'flat').toUpperCase()}`, (store.get('eq_preset', 'flat') !== 'flat') || (Number(store.get('eq_bass', 0)) > 0))}
-    ${row('cf', 'i-repeat', cf ? `${t('crossfade')} · ${cf}s` : `${t('crossfade')} · ${t('off')}`, cf > 0)}
-    ${row('ab', 'i-repeat-1', abLabel, abActive)}
-    ${row('drive', 'i-car', t('driving_mode'))}
-    ${row('viz', 'i-chart', vizOn ? t('visualizer_on') : t('visualizer_off'), vizOn)}
-    ${row('artist', 'i-search', t('go_to_artist'))}
-    ${row('autoplay', 'i-radio', Player.autoplay ? t('autoplay_on') : t('autoplay_off'), Player.autoplay)}
-    ${row('speed', 'i-clock', `${t('speed')} · ${Player.speed}×`)}
-    ${row('float', 'i-pip', Player.floatOn ? t('widget_on') : t('widget'))}
-    ${row('quality', 'i-expand', Player.hq ? `${t('quality')} · ${t('quality_max')}` : `${t('quality')} · ${t('quality_ytm')}`)}
-    ${row('sb', 'i-next', Player.sbEnabled ? t('sponsorblock_on') : t('sponsorblock'))}
-    ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', t('update_app')) : ''}`;
-  $$('[data-npact]', body).forEach((b) => b.addEventListener('click', () => {
-    const a = b.dataset.npact;
-    if (a === 'vol') { openVolumeModal(); return; }
-    if (a === 'eq') { openEqualizerModal(); return; }
-    if (a === 'ab') { openAbLoopModal(); return; }
-    if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch {} return; }
-    if (a === 'dl') downloadSong(song);
-    else if (a === 'share') shareSong(song);
-    else if (a === 'cf') cycleCrossfade();
-    else if (a === 'drive') openDrivingMode();
-    else if (a === 'viz') toggleVisualizer();
-    else if (a === 'artist') goToArtist(song);
-    else if (a === 'autoplay') toggleAutoplay();
-    else if (a === 'speed') cycleSpeed();
-    else if (a === 'float') toggleFloatWidget();
-    else if (a === 'quality') toggleQuality();
-    else if (a === 'sb') toggleSB();
-    closeModal();
-  }));
-  modal.classList.remove('hidden');
+/* stats */
+.stats-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 14px; margin-bottom: 30px; }
+.stat-card {
+  background: var(--card); border-radius: var(--radius-lg); padding: 20px; text-align: center;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 6%, transparent);
 }
-function syncNpMore() {
-  const btn = $('#np-more');
-  const eqOn = (store.get('eq_preset', 'flat') !== 'flat') || (Number(store.get('eq_bass', 0)) > 0);
-  const cfOn = (Number(store.get('crossfade', 0)) || 0) > 0;
-  const abOn = !!(Player.abLoop && Player.abLoop.a !== null && Player.abLoop.b !== null);
-  if (btn) btn.classList.toggle('has-on', !!(Player.floatOn || Player.sbEnabled || Player.hq || !Player.autoplay || eqOn || cfOn || abOn));
+.stat-num { font-size: 32px; font-weight: 900; letter-spacing: -0.04em; color: var(--accent-bright); }
+.stat-lbl { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 4px; }
+.stat-bar-row { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.sb-rank {
+  width: 22px; flex-shrink: 0; font-size: 13px; font-weight: 800;
+  color: var(--muted); font-variant-numeric: tabular-nums; text-align: center;
 }
-function closeModal() {
-  const modal = $('#modal');
-  if (modal) modal.classList.add('hidden');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
+.sb-name { width: 160px; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-bar { flex: 1; height: 10px; background: var(--hover-strong); border-radius: 5px; overflow: hidden; }
+.sb-bar div { height: 100%; background: var(--accent-bright); border-radius: 5px; }
+.sb-n { width: 40px; text-align: right; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#np-sb.on { border-color: var(--accent-bright); color: var(--accent-bright); }
+
+/* ---------- floating widget ---------- */
+#float-widget {
+  position: fixed;
+  z-index: 70;
+  width: min(400px, calc(100vw - 24px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--card-hover) 88%, var(--accent) 6%);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  animation: popIn 0.22s ease;
 }
-function songArtistBrowseId(s) {
-  if (!s) return '';
-  if (s.artistBrowseId) return s.artistBrowseId;
-  const a = s.artists && s.artists[0];
-  return (a && a.browseId) || '';
+#float-widget.hidden { display: none; }
+#float-widget.dragging { cursor: grabbing; animation: none; }
+#fw-art {
+  width: 64px; height: 64px; border-radius: 8px; object-fit: cover;
+  background: var(--elevated); flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
 }
-function goToArtist(song) {
-  const s = song || focusedSong();
-  if (!s) return;
-  const id = songArtistBrowseId(s);
-  closeNowPlaying();
-  if (id) go(`#/artist/${id}`);
-  else if (s.artist) go(`#/search/${encodeURIComponent(String(s.artist).split(',')[0].trim())}`);
+.fw-meta { min-width: 0; flex: 1; }
+#fw-title {
+  font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.02em;
 }
-async function openSharedSong(videoId) {
-  if (!videoId) return;
-  let song = { videoId, title: 'Song' };
-  try {
-    const d = await api(`/api/next?videoId=${encodeURIComponent(videoId)}`);
-    const hit = (d.queue || []).find((q) => q.videoId === videoId) || (d.queue || [])[0];
-    if (hit) song = songFromItem(hit);
-  } catch {}
-  openSongNowPlaying(song);
+#fw-artist {
+  font-size: 11.5px; color: var(--muted); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-async function shareSong(song) {
-  const s = song || focusedSong();
-  if (!s || !s.videoId) return;
-  if (isOfflineSong(s)) { toast('Lagu offline tidak memiliki tautan online'); return; }
-  const url = `${location.origin}${location.pathname}#/song/${s.videoId}`;
-  const title = displayTitle(s.title) || s.title || 'Song';
-  const text = s.artist ? `${title} — ${s.artist}` : title;
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, text, url });
-      return;
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-    }
+#fw-lyric {
+  margin-top: 5px;
+  font-size: 12px; font-weight: 700; letter-spacing: -0.02em;
+  color: var(--accent-bright);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; min-height: 0; line-height: 1.3;
+}
+#fw-lyric:empty { display: none; }
+#fw-lyric:hover { color: var(--text); }
+.fw-bar {
+  margin-top: 8px; height: 4px; background: var(--bar-bg);
+  border-radius: 99px; cursor: pointer; overflow: hidden;
+}
+#fw-fill { height: 100%; width: 0; background: var(--accent-bright); border-radius: 99px; }
+.fw-controls { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.fw-btn {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text); cursor: pointer;
+}
+.fw-btn:hover { background: var(--hover-strong); }
+.fw-btn .ic { width: 16px; height: 16px; }
+.fw-play {
+  width: 36px; height: 36px;
+  background: var(--play-bg); color: var(--play-fg);
+}
+.fw-play:hover { transform: scale(1.06); background: var(--play-bg); }
+.fw-play .ic { width: 16px; height: 16px; }
+body.float-mode #miniplayer { opacity: 0; pointer-events: none; }
+body.float-mode.has-player #main,
+body.float-mode.has-player #sidebar,
+body.float-mode.has-player #nowplaying { margin-bottom: 0; }
+#mini-float.on, #np-float.on { color: var(--accent-bright); }
+#np-float.on { border-color: var(--accent-bright); }
+
+#toast {
+  position: fixed; bottom: calc(var(--player-h) + 18px); left: 50%;
+  transform: translateX(-50%) translateY(0);
+  /* Spotify-style: dark pill with a thin accent edge + white text */
+  background: #2a2a2a; color: #fff;
+  padding: 13px 22px; max-width: min(460px, calc(100vw - 32px));
+  border-radius: 10px; font-size: 14px; font-weight: 600; letter-spacing: -0.01em;
+  line-height: 1.35; text-align: center; z-index: 90;
+  display: inline-flex; align-items: center; gap: 10px;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5), inset 0 0 0 1px hsla(0, 0%, 100%, 0.07);
+  transition: opacity 0.28s var(--ease), transform 0.28s var(--ease);
+}
+/* a green accent bar on the left, like Spotify's confirmation toasts */
+#toast::before {
+  content: ""; width: 4px; align-self: stretch; border-radius: 99px;
+  background: var(--accent-bright); flex-shrink: 0;
+}
+#toast.toast-error::before { background: #e13300; } /* red bar for failures */
+html[data-theme="light"] #toast {
+  background: #2a2a2a; color: #fff;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28), inset 0 0 0 1px hsla(0, 0%, 100%, 0.07);
+}
+#toast.hidden { opacity: 0; pointer-events: none; transform: translateX(-50%) translateY(12px); }
+
+/* Hidden player. Default 720² = YouTube Music audio (hd720). .hq-audio = YouTube max. */
+#yt-holder {
+  position: fixed;
+  width: 720px;
+  height: 720px;
+  left: 0;
+  top: 0;
+  opacity: 0.001;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+}
+#yt-holder iframe,
+#yt-player {
+  width: 720px !important;
+  height: 720px !important;
+}
+#pip-canvas, #pip-video {
+  position: fixed;
+  width: 90px;
+  height: 160px;
+  left: 0;
+  bottom: 0;
+  opacity: 0.01;
+  pointer-events: none;
+  z-index: -1;
+}
+body.hq-audio #yt-holder {
+  width: 1920px;
+  height: 1080px;
+}
+body.hq-audio #yt-holder iframe,
+body.hq-audio #yt-player {
+  width: 1920px !important;
+  height: 1080px !important;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--card) 25%, var(--card-hover) 50%, var(--card) 75%);
+  background-size: 200% 100%; animation: sk 1.4s infinite; border-radius: var(--radius);
+}
+@keyframes sk { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* smoother, snappier page transition (Spotify-like easing) */
+@keyframes viewEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes popIn { from { opacity: 0; transform: scale(0.97) translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes slideInRight { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+
+/* Narrow laptop/landscape overlay (sidebar on, NP still fullscreen): don't leave a tiny floating cover */
+@media (min-width: 861px) and (max-width: 899px) {
+  .np-art-wrap { width: min(38vw, 400px); }
+  #np-player.active { justify-content: flex-start; gap: 16px; overflow: hidden; }
+  .np-volume { display: none; }
+  .np-tabs { flex-wrap: nowrap; }
+}
+
+/* Now Playing as a right side panel (Spotify 2024). Lowered from 1100px to
+   900px so it also appears on phones in desktop/landscape mode. 900-1099px
+   uses a slimmer panel so the centre content isn't squeezed. */
+@media (min-width: 900px) and (max-width: 1099px) {
+  #nowplaying:not(.hidden) { width: 300px; }
+  #sidebar { width: 220px; }
+}
+@media (min-width: 900px) {
+  #nowplaying:not(.hidden) {
+    position: relative; inset: auto; width: 340px; flex-shrink: 0;
+    height: auto; align-self: stretch; border-radius: var(--radius);
+    transform: none; opacity: 1; pointer-events: auto; z-index: 5;
+    overflow: hidden; overflow: clip; order: 3;
+    animation: slideInRight 0.32s var(--ease) both;
   }
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(url);
-    else {
-      const ta = document.createElement('textarea');
-      ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
-    }
-    toast(t('link_copied'));
-  } catch {
-    toast(url);
+  #nowplaying.hidden { display: none; transform: none; }
+  #nowplaying .np-inner {
+    max-width: none;
+    padding: 10px 14px 12px;
+    height: 100%;
   }
-}
-function openSleepTimer() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('sleep_timer');
-  if (actions) actions.classList.add('hidden');
-  const active = !!Player.sleepTimer;
-  body.innerHTML = `<form class="pl-form" id="sl-form">
-      <div class="pl-form-cover" aria-hidden="true">${icon('i-clock')}</div>
-      <div class="pl-form-hint">${esc(active ? t('sleep_timer_active') : t('sleep_timer_hint'))}</div>
-      <div class="pl-presets" id="sl-presets">
-        ${[15, 30, 45, 60].map((m) => `<button type="button" class="chip" data-m="${m}">${m} ${esc(t('min_unit'))}</button>`).join('')}
-      </div>
-      <label class="pl-form-label" for="sl-mins">${esc(t('custom_minutes'))}</label>
-      <input id="sl-mins" class="pl-form-input" type="number" min="0" max="240" placeholder="20" />
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="sl-cancel-timer">${esc(active ? t('cancel_timer') : t('close'))}</button>
-        <button type="submit" class="pill-btn primary">${esc(t('start'))}</button>
-      </div>
-    </form>`;
-  const input = $('#sl-mins');
-  const start = (m) => {
-    clearTimeout(Player.sleepTimer);
-    Player.sleepTimer = null;
-    $('#np-sleep') && $('#np-sleep').classList.remove('on');
-    if (m > 0) {
-      Player.sleepTimer = setTimeout(() => {
-        userPause();
-        Player.sleepTimer = null;
-        $('#np-sleep') && $('#np-sleep').classList.remove('on');
-        toast(t('sleep_paused'));
-      }, m * 60000);
-      $('#np-sleep') && $('#np-sleep').classList.add('on');
-      toast(`${t('sleep_timer')}: ${m} ${t('min_unit')}`);
-    } else toast(t('sleep_cancelled'));
-    closeModal();
-  };
-  $$('#sl-presets .chip').forEach((c) => c.addEventListener('click', () => start(Number(c.dataset.m))));
-  $('#sl-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const m = Number(input.value);
-    if (!Number.isFinite(m) || m < 0) { input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); return; }
-    start(m);
-  });
-  $('#sl-cancel-timer').addEventListener('click', () => {
-    if (Player.sleepTimer) start(0);
-    else closeModal();
-  });
-  modal.classList.remove('hidden');
-  setTimeout(() => input && input.focus(), 50);
-}
-function openBackupForm() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('backup_library');
-  if (actions) actions.classList.add('hidden');
-  body.innerHTML = `<div class="pl-form">
-      <div class="pl-form-cover" aria-hidden="true">${icon('i-download')}</div>
-      <div class="pl-form-hint">${esc(t('backup_hint'))}</div>
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="bk-close">${esc(t('cancel'))}</button>
-        <button type="button" class="pill-btn primary" id="bk-go">${icon('i-download')}<span>${esc(t('download_backup'))}</span></button>
-      </div>
-    </div>`;
-  $('#bk-close').addEventListener('click', closeModal);
-  $('#bk-go').addEventListener('click', () => { backupLibrary(); closeModal(); });
-  modal.classList.remove('hidden');
-}
-function openRestoreForm() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('restore_library');
-  if (actions) actions.classList.add('hidden');
-  body.innerHTML = `<div class="pl-form">
-      <div class="pl-form-cover im" aria-hidden="true">${icon('i-upload')}</div>
-      <div class="pl-form-hint">${esc(t('restore_hint'))}</div>
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="rs-close">${esc(t('cancel'))}</button>
-        <button type="button" class="pill-btn primary" id="rs-go">${icon('i-upload')}<span>${esc(t('choose_file'))}</span></button>
-      </div>
-    </div>`;
-  $('#rs-close').addEventListener('click', closeModal);
-  $('#rs-go').addEventListener('click', () => restoreLibrary());
-  modal.classList.remove('hidden');
-}
-function openCreatePlaylist() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('create_playlist');
-  if (actions) actions.classList.add('hidden');
-  body.innerHTML = `<form class="pl-form" id="pl-form" autocomplete="off">
-      <div class="pl-form-cover" aria-hidden="true">${icon('i-note')}</div>
-      <label class="pl-form-label" for="pl-form-name">${esc(t('playlist_name'))}</label>
-      <input id="pl-form-name" class="pl-form-input" type="text" maxlength="80" placeholder="${esc(t('my_playlist_ph'))}" />
-      <div class="pl-form-hint">${esc(t('create_playlist_hint'))}</div>
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="pl-form-cancel">${esc(t('cancel'))}</button>
-        <button type="submit" class="pill-btn primary" id="pl-form-create">${icon('i-plus')}<span>${esc(t('create'))}</span></button>
-      </div>
-    </form>`;
-  const input = $('#pl-form-name');
-  const submit = () => {
-    const name = (input && input.value || '').trim();
-    if (!name) {
-      if (input) { input.focus(); input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); }
-      return;
-    }
-    Library.createPlaylist(name);
-    closeModal();
-    toast(`Created “${name}”`);
-    if ((location.hash || '').startsWith('#/library')) route();
-    else go('#/library');
-  };
-  $('#pl-form').addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-  $('#pl-form-cancel').addEventListener('click', closeModal);
-  modal.classList.remove('hidden');
-  setTimeout(() => input && input.focus(), 50);
-}
-function openRenamePlaylist(pid) {
-  const pl = Library.playlists.find((p) => p.id === pid);
-  if (!pl) return;
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('rename_playlist');
-  if (actions) actions.classList.add('hidden');
-  body.innerHTML = `<form class="pl-form" id="rn-form" autocomplete="off">
-      <div class="pl-form-cover" aria-hidden="true">${icon('i-note')}</div>
-      <label class="pl-form-label" for="rn-name">${esc(t('playlist_name'))}</label>
-      <input id="rn-name" class="pl-form-input" type="text" maxlength="80" value="${esc(pl.name)}" />
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="rn-cancel">${esc(t('cancel'))}</button>
-        <button type="submit" class="pill-btn primary">${esc(t('save'))}</button>
-      </div>
-    </form>`;
-  const input = $('#rn-name');
-  $('#rn-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const name = (input.value || '').trim();
-    if (!name) { input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); return; }
-    Library.renamePlaylist(pid, name);
-    closeModal();
-    toast(t('playlist_renamed'));
-    route();
-  });
-  $('#rn-cancel').addEventListener('click', closeModal);
-  modal.classList.remove('hidden');
-  setTimeout(() => { if (input) { input.focus(); input.select(); } }, 50);
-}
-function openDeletePlaylist(pid) {
-  const pl = Library.playlists.find((p) => p.id === pid);
-  if (!pl) return;
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  $('#modal-title').textContent = t('delete_playlist');
-  if (actions) actions.classList.add('hidden');
-  body.innerHTML = `<div class="pl-form">
-      <div class="pl-form-cover im" aria-hidden="true">${icon('i-trash')}</div>
-      <div class="pl-form-hint">“${esc(pl.name)}” — ${esc(t('delete_playlist_hint'))}</div>
-      <div class="pl-form-actions">
-        <button type="button" class="pill-btn" id="dlpl-cancel">${esc(t('cancel'))}</button>
-        <button type="button" class="pill-btn primary" id="dlpl-go">${icon('i-trash')}<span>${esc(t('delete'))}</span></button>
-      </div>
-    </div>`;
-  $('#dlpl-cancel').addEventListener('click', closeModal);
-  $('#dlpl-go').addEventListener('click', () => {
-    Library.deletePlaylist(pid);
-    closeModal();
-    toast(t('playlist_deleted'));
-    go('#/library');
-  });
-  modal.classList.remove('hidden');
-}
-
-/* ================= add-to-playlist modal ================= */
-function openAddToPlaylist(song) {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = t('add_to_playlist');
-  const inPlaylist = (p) => p.tracks.some((tr) => tr.videoId === song.videoId);
-  const render = () => {
-    const pls = Library.playlists;
-    const liked = Library.isFav(song.videoId);
-    const showFilter = pls.length > 6;
-    body.innerHTML = `<div class="q-modal-row">
-        <button class="pill-btn" id="q-playnext">${icon('i-next')}<span>${esc(t('play_next'))}</span></button>
-        <button class="pill-btn" id="q-add">${icon('i-queue')}<span>${esc(t('add_queue'))}</span></button>
-      </div>
-      <input id="newpl-name" placeholder="${esc(t('new_playlist_ph'))}">
-      <button class="pill-btn primary" id="newpl-create" style="margin-bottom:12px">${esc(t('create_and_add'))}</button>
-      <div class="pl-list-label">${esc(t('your_playlists'))}</div>
-      ${showFilter ? `<input id="pl-filter" class="pl-filter" placeholder="${esc(t('find_playlist_ph'))}" autocomplete="off">` : ''}
-      <button type="button" class="modal-row pl-pick" data-liked="1">
-        <span class="pl-pick-ph liked">${icon('i-heart-f')}</span>
-        <span class="pl-pick-meta"><span class="pl-pick-name">${esc(t('liked_songs'))}</span><span class="pl-pick-count">${esc(tSongs(Library.favorites.length))}</span></span>
-        <span class="pl-check">${liked ? icon('i-heart-f') : ''}</span>
-      </button>
-      <div id="pl-pick-list">${pls.map((p) => {
-        const cover = p.cover || (p.tracks[0] && p.tracks[0].thumbnail);
-        const n = p.tracks.length;
-        const has = inPlaylist(p);
-        return `<button type="button" class="modal-row pl-pick${has ? ' in' : ''}" data-id="${p.id}" data-name="${esc(p.name.toLowerCase())}">
-          ${cover ? `<img class="pl-pick-art" src="${esc(cover)}" alt="">` : `<span class="pl-pick-ph">${icon('i-note')}</span>`}
-          <span class="pl-pick-meta"><span class="pl-pick-name">${esc(p.name)}</span><span class="pl-pick-count">${has ? esc(t('added_tag')) + ' · ' : ''}${esc(tSongs(n))}</span></span>
-          <span class="pl-check">${has ? icon('i-plus') : ''}</span>
-        </button>`;
-      }).join('') || `<div class="empty-note">${esc(t('no_playlists_title'))}</div>`}</div>`;
-    $('#q-playnext').addEventListener('click', () => { queueSong(song, true); closeModal(); });
-    $('#q-add').addEventListener('click', () => { queueSong(song, false); closeModal(); });
-    $('#newpl-create').addEventListener('click', () => {
-      const name = $('#newpl-name').value.trim();
-      if (!name) return;
-      const pl = Library.createPlaylist(name);
-      Library.addToPlaylist(pl.id, song);
-      toast(`Added to "${name}"`);
-      modal.classList.add('hidden');
-    });
-    // Liked Songs row toggles favorite
-    const likedRow = $('.pl-pick[data-liked]', body);
-    if (likedRow) likedRow.addEventListener('click', () => { Library.toggleFav(song); closeModal(); });
-    // playlist rows: toggle membership (add if absent, remove if already in)
-    $$('.pl-pick[data-id]', body).forEach((r) => r.addEventListener('click', () => {
-      const pl = Library.playlists.find((p) => p.id === r.dataset.id);
-      if (!pl) return;
-      if (inPlaylist(pl)) { Library.removeFromPlaylist(pl.id, song.videoId); toast(`Removed from "${pl.name}"`); }
-      else { Library.addToPlaylist(pl.id, song); toast(`Added to "${pl.name}"`); }
-      render(); // refresh indicators in place
-    }));
-    const filter = $('#pl-filter', body);
-    if (filter) filter.addEventListener('input', () => {
-      const q = filter.value.trim().toLowerCase();
-      $$('#pl-pick-list .pl-pick', body).forEach((r) => {
-        r.style.display = !q || (r.dataset.name || '').includes(q) ? '' : 'none';
-      });
-    });
-  };
-  render();
-  modal.classList.remove('hidden');
-}
-
-const EQ_PRESETS = [
-  ['flat', 'Flat'],
-  ['bass', 'Bass Boost'],
-  ['pop', 'Pop'],
-  ['rock', 'Rock'],
-  ['jazz', 'Jazz'],
-  ['vocal', 'Vocal'],
-  ['electronic', 'Electronic'],
-];
-
-function applyEqualizer() {
-  const preset = store.get('eq_preset', 'flat') || 'flat';
-  const bass = Number(store.get('eq_bass', 0)) || 0;
-  if (window.BreAndroid) {
-    try {
-      if (typeof window.BreAndroid.setEqPreset === 'function') window.BreAndroid.setEqPreset(preset);
-      if (typeof window.BreAndroid.setBassBoost === 'function') window.BreAndroid.setBassBoost(Math.round(bass * 10));
-    } catch {}
+  #nowplaying .np-handle { display: none; }
+  #nowplaying .np-caption { font-size: 10px; letter-spacing: 1.6px; }
+  #nowplaying .np-tabs {
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin: 8px 0 4px;
+    justify-content: flex-start;
   }
-}
-
-function openEqualizerModal() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = t('eq_title');
-  const curPreset = store.get('eq_preset', 'flat') || 'flat';
-  const curBass = Number(store.get('eq_bass', 0)) || 0;
-  const isNative = !!(window.BreAndroid && typeof window.BreAndroid.setEqPreset === 'function');
-  body.innerHTML = `
-    <div class="eq-presets">
-      ${EQ_PRESETS.map(([id, label]) => `<button type="button" class="chip${curPreset === id ? ' active' : ''}" data-eq="${id}">${label}</button>`).join('')}
-    </div>
-    <label class="pl-form-label" for="eq-bass-range">${esc(t('bass_boost'))} (<span id="eq-bass-val">${curBass}%</span>)</label>
-    <div class="eq-slider-row">
-      <input id="eq-bass-range" type="range" min="0" max="100" value="${curBass}" />
-    </div>
-    <div class="eq-note">${esc(isNative ? t('eq_note_native') : t('eq_note_web'))}</div>
-  `;
-  $$('[data-eq]', body).forEach((btn) => btn.addEventListener('click', () => {
-    const p = btn.dataset.eq;
-    store.set('eq_preset', p);
-    $$('[data-eq]', body).forEach((b) => b.classList.toggle('active', b === btn));
-    applyEqualizer();
-    syncNpMore();
-    toast(`Equalizer: ${btn.textContent}`);
-  }));
-  const slider = $('#eq-bass-range', body);
-  const valEl = $('#eq-bass-val', body);
-  slider.addEventListener('input', () => {
-    const v = Number(slider.value) || 0;
-    valEl.textContent = `${v}%`;
-    store.set('eq_bass', v);
-    applyEqualizer();
-    syncNpMore();
-  });
-  modal.classList.remove('hidden');
-}
-
-/* ---- Volume Setting Modal (native Android STREAM_MUSIC + web fallback) ---- */
-function openVolumeModal() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = t('volume');
-  if (window.BreAndroid && typeof window.BreAndroid.getMediaVolume === 'function') {
-    try {
-      const sysVol = Number(window.BreAndroid.getMediaVolume());
-      if (Number.isFinite(sysVol) && sysVol >= 0 && sysVol <= 100) {
-        store.set('vol', sysVol);
-        Player.muted = sysVol <= 0;
-        store.set('muted', Player.muted);
-        if (sysVol > 0) Player.preMuteVol = sysVol;
-      }
-    } catch {}
+  #nowplaying .np-tab { padding: 5px 9px; font-size: 11.5px; }
+  #nowplaying .np-tab .ic { display: none; }
+  #nowplaying .np-body { min-height: 0; }
+  #nowplaying .np-pane { padding: 6px 0 0; overflow-x: hidden; }
+  #nowplaying #np-lyrics.active { padding: 0; overflow: hidden; }
+  #nowplaying .lyrics-tools {
+    position: static;
+    left: auto;
+    right: auto;
+    top: auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    padding: 8px 8px 6px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    flex-shrink: 0;
   }
-  const saved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
-  const cur = Player.muted ? 0 : saved;
-  const isNative = hasNativeVolume();
-  const icId = volumeIconId(saved, Player.muted);
-  body.innerHTML = `
-    <div class="vol-modal-head">
-      <button type="button" id="vol-modal-mute" class="pill-btn${Player.muted ? ' on' : ''}">${icon(icId)}<span>${esc(Player.muted ? t('unmute') : t('mute'))}</span></button>
-      <span id="vol-modal-pct" class="vol-modal-pct">${cur}%</span>
-    </div>
-    <div class="eq-slider-row vol-slider-row">
-      <input id="vol-modal-range" type="range" min="0" max="100" value="${cur}" aria-label="${esc(t('volume'))}" />
-    </div>
-    <div class="eq-presets vol-presets">
-      ${[0, 25, 50, 75, 100].map((v) => `<button type="button" class="chip vol-chip${cur === v ? ' active' : ''}" data-vol="${v}">${v}%</button>`).join('')}
-    </div>
-    <div class="eq-note">${esc(isNative ? t('vol_note_native') : t('vol_note_web'))}</div>
-  `;
-  const slider = $('#vol-modal-range', body);
-  slider.addEventListener('input', () => onVolumeInput(slider.value));
-  $('#vol-modal-mute', body).addEventListener('click', () => toggleMute());
-  $$('.vol-chip', body).forEach((btn) => btn.addEventListener('click', () => onVolumeInput(Number(btn.dataset.vol))));
-  applyVolumeUI({ syncNative: false });
-  modal.classList.remove('hidden');
-}
-
-/* ---- Crossfade & A-B Loop ---- */
-const CROSSFADE_STEPS = [0, 3, 5, 8, 10];
-function cycleCrossfade() {
-  const cur = Number(store.get('crossfade', 0)) || 0;
-  const i = CROSSFADE_STEPS.indexOf(cur);
-  const next = CROSSFADE_STEPS[(i + 1) % CROSSFADE_STEPS.length];
-  store.set('crossfade', next);
-  if (next === 0) applyVolumeUI();
-  syncNpMore();
-  toast(next ? `Crossfade: ${next} detik` : 'Crossfade: Off');
-}
-function syncAbLoopPill() {
-  const pill = $('#np-ab-pill');
-  if (!pill) return;
-  const ab = Player.abLoop || { a: null, b: null };
-  if (ab.a === null && ab.b === null) { pill.classList.add('hidden'); return; }
-  pill.classList.remove('hidden');
-  pill.textContent = ab.b !== null
-    ? `${t('ab_loop')}: ${fmtTime(ab.a)} → ${fmtTime(ab.b)}  ×`
-    : `${t('ab_loop')} A: ${fmtTime(ab.a)}`;
-}
-function openAbLoopModal() {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = t('ab_loop');
-  if (!Player.abLoop) Player.abLoop = { a: null, b: null };
-  const ab = Player.abLoop;
-  const cur = activeCurrentTime();
-  body.innerHTML = `
-    <div class="pl-form-hint" style="margin-bottom:12px">${esc(t('ab_loop_hint'))} (<b>${fmtTime(cur)}</b>)</div>
-    <div class="share-card-actions">
-      <button type="button" class="pill-btn primary" id="ab-set-a">${esc(t('set_point_a'))} (${ab.a !== null ? fmtTime(ab.a) : fmtTime(cur)})</button>
-      <button type="button" class="pill-btn primary" id="ab-set-b">${esc(t('set_point_b'))} (${ab.b !== null ? fmtTime(ab.b) : fmtTime(cur)})</button>
-      <button type="button" class="pill-btn" id="ab-clear">${esc(t('reset_loop'))}</button>
-    </div>`;
-  $('#ab-set-a', body).addEventListener('click', () => {
-    const tNow = activeCurrentTime();
-    Player.abLoop = { a: tNow, b: Player.abLoop.b !== null && Player.abLoop.b > tNow + 1 ? Player.abLoop.b : null };
-    syncAbLoopPill(); syncNpMore();
-    toast(`Titik A diatur ke ${fmtTime(tNow)}`);
-    closeModal();
-  });
-  $('#ab-set-b', body).addEventListener('click', () => {
-    const tNow = activeCurrentTime();
-    const aVal = Player.abLoop.a !== null ? Player.abLoop.a : 0;
-    if (tNow <= aVal + 1) { toast('Titik B harus lebih besar dari Titik A'); return; }
-    Player.abLoop = { a: aVal, b: tNow };
-    syncAbLoopPill(); syncNpMore();
-    toast(`Loop aktif: ${fmtTime(aVal)} → ${fmtTime(tNow)}`);
-    closeModal();
-  });
-  $('#ab-clear', body).addEventListener('click', () => {
-    Player.abLoop = { a: null, b: null };
-    syncAbLoopPill(); syncNpMore();
-    toast('A–B Loop dimatikan');
-    closeModal();
-  });
-  modal.classList.remove('hidden');
-}
-
-/* ---- Shareable Canvas Helper (Download PNG or Native Share) ---- */
-function loadImageSafe(src) {
-  return new Promise((resolve) => {
-    if (!src) return resolve(null);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src.startsWith('http') ? `/api/thumb?url=${encodeURIComponent(src)}` : src;
-  });
-}
-function canvasRoundRect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
-}
-function wrapCardText(ctx, textStr, maxWidth) {
-  const words = String(textStr || '').split(/\s+/);
-  const out = [];
-  let line = '';
-  for (const w of words) {
-    const test = line ? `${line} ${w}` : w;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      out.push(line);
-      line = w;
-    } else line = test;
+  html[data-theme="light"] #nowplaying .lyrics-tools { border-bottom-color: rgba(0, 0, 0, 0.08); }
+  #nowplaying .lyrics-trans-btn { max-width: 140px; height: 30px; padding: 0 10px; font-size: 11.5px; }
+  #nowplaying .lyrics-karaoke { width: 30px; height: 30px; }
+  #nowplaying #lyrics-container { padding: 14px 12px 24vh; }
+  #nowplaying #queue-list,
+  #nowplaying #related-list { padding: 2px 0; }
+  #nowplaying .track { gap: 10px; padding: 6px 6px; width: 100%; }
+  #nowplaying .track img,
+  #nowplaying .track .art-ph-track { width: 38px; height: 38px; flex-shrink: 0; }
+  #nowplaying .track .tmeta { min-width: 0; flex: 1; overflow: hidden; }
+  #nowplaying .track .tt { font-size: 13.5px; }
+  #nowplaying .track .ts { font-size: 12px; margin-top: 2px; }
+  #nowplaying .track .tdur { min-width: 0; font-size: 11.5px; flex-shrink: 0; }
+  #nowplaying .track .tdur:empty { display: none; }
+  #nowplaying .track .tbtn { display: none; }
+  #nowplaying .track .btn-more { display: inline-flex !important; opacity: 0.72; flex-shrink: 0; padding: 5px; }
+  #nowplaying .track:hover .btn-more,
+  #nowplaying .track.playing .btn-more { opacity: 1; }
+  #nowplaying #np-player.active {
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: clamp(6px, 1.1vh, 10px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scrollbar-width: none;
+    padding-bottom: 6px;
   }
-  if (line) out.push(line);
-  return out;
-}
-function downloadCanvasPng(canvas, filename) {
-  const dataUrl = canvas.toDataURL('image/png');
-  if (window.BreAndroid && typeof window.BreAndroid.saveBase64File === 'function') {
-    const b64 = dataUrl.split(',')[1] || '';
-    if (b64) { window.BreAndroid.saveBase64File(b64, filename, 'image/png'); return; }
+  #nowplaying #np-player.active::-webkit-scrollbar { display: none; }
+  #nowplaying .np-art-wrap {
+    width: min(100%, 312px, max(136px, calc(100vh - 495px)));
+    max-width: 100%;
+    flex-shrink: 0;
+    align-self: center;
   }
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  toast(`Gambar disimpan: ${filename}`);
-}
-async function shareCanvasPng(canvas, filename, titleText) {
-  try {
-    const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-    const file = new File([blob], filename, { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ title: titleText, files: [file] });
-      return;
-    }
-  } catch (e) { if (e && e.name === 'AbortError') return; }
-  downloadCanvasPng(canvas, filename);
-}
-
-/* ---- Share Lyrics Card (Spotify-style Quote PNG) ---- */
-function openLyricsCardModal() {
-  const L = Player.lyrics;
-  const s = Player.current;
-  if (!s || (!L.lines.length && !L.plain)) { toast('Belum ada lirik untuk dibagikan'); return; }
-  const allLines = L.lines.length
-    ? L.lines.map((l, i) => ({
-        orig: l.text || '',
-        tr: (Player.lyricsLang && L.translatedLang === Player.lyricsLang && L.translatedLines && L.translatedLines[i]) || '',
-      })).filter((x) => x.orig.trim())
-    : String(L.plain || '').split('\n').map((orig, i) => ({
-        orig: orig.trim(),
-        tr: (Player.lyricsLang && L.translatedLang === Player.lyricsLang && Array.isArray(L.translatedPlain) && L.translatedPlain[i]) || '',
-      })).filter((x) => x.orig);
-
-  if (!allLines.length) { toast('Belum ada baris lirik'); return; }
-  const startIdx = Math.max(0, Math.min(allLines.length - 1, lastLyricIdx >= 0 ? lastLyricIdx : 0));
-  const selected = new Set([startIdx, Math.min(allLines.length - 1, startIdx + 1), Math.min(allLines.length - 1, startIdx + 2)]);
-
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = t('share_lyrics_card');
-
-  body.innerHTML = `
-    <canvas id="lrc-card-cv" class="share-card-preview" width="1080" height="1350"></canvas>
-    <div class="pl-form-hint" style="margin-bottom:8px">${esc(t('pick_lyrics_lines'))}</div>
-    <div class="card-picker-list" id="lrc-pick-list">
-      ${allLines.map((x, i) => `<button type="button" class="card-line-pick${selected.has(i) ? ' sel' : ''}" data-li="${i}">${esc(x.orig)}</button>`).join('')}
-    </div>
-    <div class="share-card-actions">
-      <button type="button" class="pill-btn primary" id="lrc-card-dl">${icon('i-download')}<span>${esc(t('download_png'))}</span></button>
-      <button type="button" class="pill-btn" id="lrc-card-share">${icon('i-share')}<span>${esc(t('share'))}</span></button>
-    </div>`;
-
-  const cv = $('#lrc-card-cv', body);
-  let coverImg = null, logoImg = null;
-
-  const drawCard = () => {
-    const ctx = cv.getContext('2d');
-    const W = cv.width, H = cv.height;
-    const rgb = getComputedStyle(document.documentElement).getPropertyValue('--player-accent').trim() || '29, 185, 84';
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, `rgb(${rgb})`);
-    g.addColorStop(0.55, '#111914');
-    g.addColorStop(1, '#070709');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-
-    // Subtle dark overlay for legibility
-    ctx.fillStyle = 'rgba(0,0,0,0.34)';
-    ctx.fillRect(0, 0, W, H);
-
-    // Header: cover + title + artist
-    if (coverImg) {
-      ctx.save();
-      canvasRoundRect(ctx, 76, 86, 136, 136, 22);
-      ctx.clip();
-      ctx.drawImage(coverImg, 76, 86, 136, 136);
-      ctx.restore();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 40px Figtree, sans-serif';
-    const titleLines = wrapCardText(ctx, displayTitle(s.title) || s.title, W - 310).slice(0, 2);
-    titleLines.forEach((ln, i) => ctx.fillText(ln, 238, 144 + i * 48));
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    ctx.font = '600 30px Figtree, sans-serif';
-    ctx.fillText(String(s.artist || s.subtitle || '').slice(0, 38), 238, 144 + titleLines.length * 48 + 6);
-
-    // Selected lyrics
-    const picked = [...selected].sort((a, b) => a - b).map((i) => allLines[i]).filter(Boolean);
-    let y = 340;
-    for (const item of picked) {
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 54px Figtree, sans-serif';
-      for (const ln of wrapCardText(ctx, item.orig, W - 152)) {
-        if (y > H - 220) break;
-        ctx.fillText(ln, 76, y);
-        y += 68;
-      }
-      if (item.tr && item.tr.toLowerCase() !== item.orig.toLowerCase() && y < H - 200) {
-        ctx.fillStyle = '#22f072';
-        ctx.font = '600 34px Figtree, sans-serif';
-        for (const ln of wrapCardText(ctx, item.tr, W - 152)) {
-          if (y > H - 190) break;
-          ctx.fillText(ln, 76, y);
-          y += 46;
-        }
-      }
-      y += 28;
-    }
-
-    // Footer brand
-    if (logoImg) {
-      ctx.save();
-      canvasRoundRect(ctx, 76, H - 144, 68, 68, 16);
-      ctx.clip();
-      ctx.drawImage(logoImg, 76, H - 144, 68, 68);
-      ctx.restore();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 34px Figtree, sans-serif';
-    ctx.fillText('Bre Music', 162, H - 106);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = '600 24px Figtree, sans-serif';
-    ctx.fillText('bre-music.vercel.app', 162, H - 72);
-  };
-
-  Promise.all([loadImageSafe(s.thumbnail), loadImageSafe('/logo-mark.png')]).then(([cImg, lImg]) => {
-    coverImg = cImg; logoImg = lImg;
-    drawCard();
-  });
-  drawCard();
-
-  $$('.card-line-pick', body).forEach((btn) => btn.addEventListener('click', () => {
-    const idx = Number(btn.dataset.li);
-    if (selected.has(idx)) {
-      if (selected.size <= 1) return;
-      selected.delete(idx);
-    } else {
-      if (selected.size >= 5) { toast('Maksimal 5 baris lirik'); return; }
-      selected.add(idx);
-    }
-    btn.classList.toggle('sel', selected.has(idx));
-    drawCard();
-  }));
-  const fname = `bre-music-lyrics-${Date.now()}.png`;
-  $('#lrc-card-dl', body).addEventListener('click', () => downloadCanvasPng(cv, fname));
-  $('#lrc-card-share', body).addEventListener('click', () => shareCanvasPng(cv, fname, `${s.title} — Bre Music`));
-  modal.classList.remove('hidden');
+  #nowplaying .np-meta { text-align: left; flex-shrink: 0; }
+  #nowplaying #np-title {
+    font-size: 15.5px;
+    line-height: 1.25;
+    text-align: left;
+    padding: 0;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  #nowplaying #np-artist { text-align: left; padding: 0; font-size: 13.5px; }
+  #nowplaying .np-seek { max-width: none; flex-shrink: 0; }
+  #nowplaying .np-controls { gap: 12px; justify-content: center; flex-shrink: 0; }
+  #nowplaying .play-big { width: 48px; height: 48px; }
+  #nowplaying .np-actions {
+    gap: 8px;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    flex-shrink: 0;
+  }
+  #nowplaying .np-actions .pill-btn {
+    padding: 8px;
+    border-color: transparent;
+    background: hsla(0, 0%, 100%, 0.08);
+  }
+  #nowplaying .np-actions .pill-btn span { display: none; }
+  #nowplaying .np-actions .pill-btn .ic { width: 16px; height: 16px; }
+  #nowplaying #np-speed span,
+  #nowplaying #np-quality span { display: inline; font-size: 11px; font-weight: 800; }
+  #nowplaying .np-volume { display: none; }
+  #nowplaying .np-vol-pill { display: none; }
+  #nowplaying #np-lyric-preview { max-width: none; text-align: left; font-size: 12px; flex-shrink: 0; }
+  #nowplaying #np-lyric-preview:empty { display: none; }
+  body.np-open.has-player #nowplaying { margin-bottom: var(--player-h); }
 }
 
-/* ---- Bre Wrapped (Shareable Listening Stats Card) ---- */
-function openWrappedModal(statsData) {
-  const modal = $('#modal');
-  const body = $('#modal-body');
-  const actions = $('.modal-actions');
-  if (actions) actions.classList.remove('hidden');
-  $('#modal-title').textContent = 'Bre Wrapped';
-  body.innerHTML = `
-    <canvas id="wrap-cv" class="share-card-preview" width="1080" height="1350"></canvas>
-    <div class="share-card-actions">
-      <button type="button" class="pill-btn primary" id="wrap-dl">${icon('i-download')}<span>${esc(t('download_png'))}</span></button>
-      <button type="button" class="pill-btn" id="wrap-share">${icon('i-share')}<span>${esc(t('share'))}</span></button>
-    </div>`;
-  const cv = $('#wrap-cv', body);
-  const draw = (logoImg) => {
-    const ctx = cv.getContext('2d');
-    const W = cv.width, H = cv.height;
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, '#1db954');
-    g.addColorStop(0.32, '#0b2214');
-    g.addColorStop(1, '#060608');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 72px Figtree, sans-serif';
-    ctx.fillText('Bre Wrapped', 76, 146);
-    ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.font = '700 32px Figtree, sans-serif';
-    ctx.fillText(`${statsData.totalPlays} ${t('plays_unit')}  ·  ${statsData.totalMin} ${t('min_unit')}  ·  ${tSongs(statsData.uniqueCount)}`, 76, 206);
-
-    // Top 5 Artists
-    ctx.fillStyle = '#22f072';
-    ctx.font = '800 30px Figtree, sans-serif';
-    ctx.fillText(t('top_artists').toUpperCase(), 76, 300);
-    statsData.topArtists.slice(0, 5).forEach(([name, count], i) => {
-      const y = 360 + i * 66;
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = '800 34px Figtree, sans-serif';
-      ctx.fillText(`#${i + 1}`, 76, y);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 38px Figtree, sans-serif';
-      ctx.fillText(String(name).slice(0, 26), 146, y);
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.font = '600 28px Figtree, sans-serif';
-      ctx.fillText(`${count}×`, W - 150, y);
-    });
-
-    // Top 5 Songs
-    ctx.fillStyle = '#22f072';
-    ctx.font = '800 30px Figtree, sans-serif';
-    ctx.fillText(t('most_played').toUpperCase(), 76, 745);
-    statsData.topSongs.slice(0, 5).forEach((r, i) => {
-      const y = 805 + i * 82;
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = '800 34px Figtree, sans-serif';
-      ctx.fillText(`#${i + 1}`, 76, y);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '800 34px Figtree, sans-serif';
-      ctx.fillText(String(displayTitle(r.title) || r.title).slice(0, 30), 146, y);
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.font = '600 24px Figtree, sans-serif';
-      ctx.fillText(`${String(r.artist || '').slice(0, 28)} · ${r.plays}×`, 146, y + 32);
-    });
-
-    if (logoImg) {
-      ctx.save();
-      canvasRoundRect(ctx, 76, H - 144, 68, 68, 16);
-      ctx.clip();
-      ctx.drawImage(logoImg, 76, H - 144, 68, 68);
-      ctx.restore();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '800 34px Figtree, sans-serif';
-    ctx.fillText('Bre Music', 162, H - 106);
-    ctx.fillStyle = 'rgba(255,255,255,0.6)';
-    ctx.font = '600 24px Figtree, sans-serif';
-    ctx.fillText('bre-music.vercel.app', 162, H - 72);
-  };
-  loadImageSafe('/logo-mark.png').then(draw);
-  draw(null);
-  const fname = `bre-wrapped-${new Date().toISOString().slice(0, 10)}.png`;
-  $('#wrap-dl', body).addEventListener('click', () => downloadCanvasPng(cv, fname));
-  $('#wrap-share', body).addEventListener('click', () => shareCanvasPng(cv, fname, 'Bre Wrapped — Bre Music'));
-  modal.classList.remove('hidden');
+/* Volume modal & Android volume button */
+.vol-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
 }
+.vol-modal-pct {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  color: var(--accent-bright);
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme="light"] .vol-modal-pct { color: var(--accent); }
+.vol-slider-row {
+  margin-bottom: 14px;
+}
+.vol-slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent-bright);
+  cursor: pointer;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.vol-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vol-presets .chip { margin: 0; }
+.vol-presets .chip.active { background: var(--accent-bright); color: #000; }
+#vol-modal-mute.on,
+#np-vol-btn.on,
+#tb-vol-btn.on,
+#home-vol-btn.on { color: var(--accent-bright); }
+html[data-theme="light"] #vol-modal-mute.on,
+html[data-theme="light"] #np-vol-btn.on,
+html[data-theme="light"] #tb-vol-btn.on,
+html[data-theme="light"] #home-vol-btn.on { color: var(--accent); }
