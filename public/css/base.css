@@ -262,14 +262,13 @@ body.lib-collapsed #sidebar .lib-box { overflow: hidden; }
 #lib-list { flex: 1; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }
 .lib-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; min-height: 0; }
 .lib-controls {
-  display: flex; align-items: center; gap: 8px; justify-content: space-between;
-  padding: 2px 4px 8px; flex-shrink: 0;
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 2px 2px 8px; flex-shrink: 0;
 }
-.lib-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; min-width: 0; padding: 1px; }
-.lib-chips::-webkit-scrollbar { display: none; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 5px; overflow: visible; min-width: 0; padding: 0; }
 .lib-chip {
   border: none; cursor: pointer; flex-shrink: 0;
-  padding: 7px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+  padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
   background: var(--hover-strong); color: var(--text); white-space: nowrap;
   transition: background 0.15s, color 0.15s, transform 0.12s;
 }
@@ -277,9 +276,10 @@ body.lib-collapsed #sidebar .lib-box { overflow: hidden; }
 .lib-chip:active { transform: scale(0.95); }
 .lib-chip.active { background: var(--chip-on-bg); color: var(--chip-on-fg); font-weight: 700; }
 .lib-sort {
+  align-self: flex-end;
   border: none; cursor: pointer; flex-shrink: 0;
-  font-size: 12px; font-weight: 700; color: var(--muted);
-  padding: 7px 10px; border-radius: 8px; white-space: nowrap;
+  font-size: 11.5px; font-weight: 700; color: var(--muted);
+  padding: 3px 6px; border-radius: 6px; white-space: nowrap;
   transition: color 0.15s, background 0.15s;
 }
 .lib-sort:hover { color: var(--text); background: var(--hover); }
@@ -300,9 +300,10 @@ body.lib-collapsed #sidebar .lib-box { overflow: hidden; }
   color: #fff;
 }
 .lib-ph.liked-ph .ic { width: 22px; height: 22px; }
-.lib-row .lr-t { font-size: 14.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-row .lr-s { font-size: 12.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lib-row .lr-meta { min-width: 0; }
+.lib-row .lr-t { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-row .lr-s { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lib-row .lr-meta { min-width: 0; flex: 1; overflow: hidden; }
+.lib-row .lr-meta br { display: none; }
 .lib-empty { color: var(--muted); font-size: 13px; padding: 14px 10px; line-height: 1.6; }
 .lib-empty b { color: var(--text); }
 .sidebar-footer { font-size: 11px; color: var(--subdued); padding: 8px 8px 2px; flex-shrink: 0; }
