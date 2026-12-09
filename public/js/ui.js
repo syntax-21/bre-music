@@ -56,6 +56,7 @@ function renderSideQueue() {
   const upcoming = [];
   Player.queue.forEach((q, i) => { if (i > Player.index) upcoming.push({ q, i }); });
   const user = upcoming.filter((x) => x.q._user);
+  const rest = upcoming.filter((x) => !x.q._user);
   const now = Player.current;
   let html = `<div class="sq-sec">${esc(t('now_playing'))}</div>
     <button type="button" class="sq-row now" data-qi="${Player.index}">
@@ -69,7 +70,16 @@ function renderSideQueue() {
       ${coverHTML(q.thumbnail, 'sq')}
       <span class="sq-meta"><span class="sq-t">${esc(q.title)}</span><br><span class="sq-s">${esc(q.artist || q.subtitle || '')}</span></span>
     </button>`).join('');
-  } else {
+  }
+  if (rest.length) {
+    const restLabel = Player.context ? `${t('playing_from')} ${Player.context}` : t('from_radio');
+    html += `<div class="sq-sec">${esc(restLabel)} · ${rest.length}</div>`;
+    html += rest.slice(0, 12).map(({ q, i }) => `<button type="button" class="sq-row" data-qi="${i}">
+      ${coverHTML(q.thumbnail, 'sq')}
+      <span class="sq-meta"><span class="sq-t">${esc(q.title)}</span><br><span class="sq-s">${esc(q.artist || q.subtitle || '')}</span></span>
+    </button>`).join('');
+  }
+  if (!user.length && !rest.length) {
     html += `<div class="sq-empty">${esc(t('queue_empty_hint'))}</div>`;
   }
   el.innerHTML = html;
@@ -121,8 +131,9 @@ function renderQueue() {
   let html = '';
   if (Player.context) {
     html += `<div class="q-context">${esc(t('playing_from'))} <b>${esc(Player.context)}</b></div>`;
+  } else {
+    html += `<div class="q-note">${esc(Player.autoplay ? t('queue_note_autoplay_on') : t('queue_note_autoplay_off'))}</div>`;
   }
-  html += `<div class="q-note">${esc(Player.autoplay ? t('queue_note_autoplay_on') : t('queue_note_autoplay_off'))}</div>`;
   if (now) {
     html += `<div class="q-head">${esc(t('now_playing'))}</div>${trackRowHTML({ ...now, qi: Player.index }, true)}`;
   }
@@ -136,12 +147,13 @@ function renderQueue() {
         `<button class="tbtn btn-qdn" data-qi="${i}" title="${esc(t('move_down'))}"${dn}>${icon('i-chev-down')}</button>` +
         `<button class="tbtn btn-qrm" data-qi="${i}" title="${esc(t('remove_from_queue'))}">${icon('i-x')}</button>`);
     }).join('');
-  } else {
+  } else if (!radio.length) {
     html += `<div class="q-head">${esc(t('your_queue'))}</div><div class="q-hint">${esc(t('queue_nothing_yet'))}</div>`;
   }
   if (radio.length) {
-    html += `<div class="q-head">${esc(t('from_radio'))} · ${radio.length}</div>`;
-    html += radio.map(({ q, i }) => trackRowHTML({ ...q, qi: i, qRadio: true }, false)).join('');
+    const nextLabel = Player.context ? `${t('playing_from')} ${Player.context}` : t('from_radio');
+    html += `<div class="q-head">${esc(nextLabel)} · ${radio.length}</div>`;
+    html += radio.map(({ q, i }) => trackRowHTML({ ...q, qi: i, qRadio: !Player.context }, false)).join('');
   }
   el.innerHTML = html;
   $$('.track', el).forEach((row) => {
