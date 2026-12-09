@@ -12,11 +12,14 @@ function updateLyricsTransButton() {
   const tl = Player.lyricsLang || '';
   btn.classList.toggle('on', !!tl);
   if (_lyricsTranslating) {
-    lbl.textContent = t('translating');
+    lbl.textContent = '…';
+    btn.title = t('translating');
   } else if (tl) {
-    lbl.textContent = langInfo(tl).name;
+    lbl.textContent = tl.split('-')[0].toUpperCase();
+    btn.title = `${t('choose_lyrics_lang')}: ${langInfo(tl).name}`;
   } else {
-    lbl.textContent = t('translate');
+    lbl.textContent = '';
+    btn.title = t('choose_lyrics_lang');
   }
 }
 
@@ -316,6 +319,7 @@ function renderLyrics() {
   src.textContent = L.source ? `${t('lyrics_by')} ${L.source}${trNote}` : (hasTr ? `${t('lyrics_translating_note')} ${langInfo(Player.lyricsLang).name}` : '');
   syncLyricsOffsetUI();
   lastLyricIdx = -1;
+  if (c) c.scrollTop = 0;
   if (L.lines.length) {
     $('#np-lyric-preview').textContent = '';
     syncFloatLyric('');
