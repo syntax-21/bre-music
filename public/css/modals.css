@@ -542,13 +542,6 @@ html[data-theme="light"] #home-vol-btn.on { color: var(--accent); }
 }
 .swatch-btn.active { border-color: var(--text); transform: scale(1.14); }
 .swatch-btn.dyn { background: conic-gradient(#1db954, #3da5ff, #a78bfa, #fb7185, #fbbf24, #1db954); }
-.changelog-box {
-  max-height: 280px; overflow-y: auto; padding: 12px 14px;
-  border-radius: 10px; background: var(--elevated);
-  font-size: 13px; line-height: 1.55; color: var(--muted); white-space: pre-wrap;
-}
-.changelog-box h4 { color: var(--text); margin: 10px 0 4px; font-size: 14px; }
-.changelog-box h4:first-child { margin-top: 0; }
 
 /* Sync & Listening Room QR / Code box */
 .sync-code-box {

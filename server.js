@@ -1,17 +1,14 @@
 /* Bre Music — Express backend entry point (mounts modular API routers under lib/) */
 const express = require('express');
-const fs = require('fs');
 const path = require('path');
 
 const { registerYtmRoutes } = require('./lib/ytm');
 const { registerMediaRoutes } = require('./lib/media');
 const { registerLyricsRoutes } = require('./lib/lyrics');
 const { registerTranslateRoutes } = require('./lib/translate');
-const { registerDeviceRoutes, tursoConfig } = require('./lib/devices');
+const { registerDeviceRoutes } = require('./lib/devices');
 const { registerSocialRoutes } = require('./lib/social');
-const pkg = require('./package.json');
 
-const STARTED_AT = Date.now();
 const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -28,25 +25,8 @@ app.get('/api/health', (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.json({
     ok: true,
-    version: pkg.version || '1.2.0',
-    uptimeSec: Math.floor((Date.now() - STARTED_AT) / 1000),
-    turso: !!tursoConfig(),
     timestamp: new Date().toISOString(),
   });
-});
-
-let _cachedChangelog = null;
-app.get('/api/changelog', (req, res) => {
-  try {
-    if (_cachedChangelog === null) {
-      const p = path.join(__dirname, 'CHANGELOG.md');
-      _cachedChangelog = fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
-    }
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    res.json({ version: pkg.version || '1.2.0', markdown: _cachedChangelog });
-  } catch {
-    res.status(500).json({ error: 'Could not read changelog' });
-  }
 });
 
 registerYtmRoutes(app);

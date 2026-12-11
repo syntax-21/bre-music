@@ -29,7 +29,7 @@ async function viewSettings(view, isStale = () => false) {
   view.innerHTML = `
     <div class="hello-row">
       <div>
-        <div class="greeting">Bre Music ${apkVer ? `APK v${esc(apkVer)}` : 'v1.2.0'}</div>
+        <div class="greeting">Bre Music ${apkVer ? `APK v${esc(apkVer)}` : 'v1.2.1'}</div>
         <h1 class="page-title">${esc(t('settings'))}</h1>
       </div>
     </div>
@@ -173,17 +173,16 @@ async function viewSettings(view, isStale = () => false) {
       </section>
 
       <section class="settings-group">
-        <div class="settings-group-title">${esc(t('whats_new'))} & Status</div>
+        <div class="settings-group-title">Status</div>
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('backend_status'))}</div>
-            <div class="settings-sub" id="set-health-info">Memeriksa server…</div>
+            <div class="settings-sub" id="set-health-info">Memeriksa…</div>
           </div>
           <div class="settings-ctrl">
             ${hasApkUpdate ? `<button type="button" class="pill-btn primary" id="set-upd-btn">${icon('i-repeat')}<span>${esc(t('update_app'))}</span></button>` : ''}
           </div>
         </div>
-        <div class="changelog-box" id="set-changelog">Memuat catatan rilis…</div>
       </section>
     </div>`;
 
@@ -231,29 +230,23 @@ async function viewSettings(view, isStale = () => false) {
   const updBtn = $('#set-upd-btn', view);
   if (updBtn) updBtn.addEventListener('click', () => { try { window.BreAndroid.checkForUpdate(); } catch {} });
 
-  // Async storage stats, health check & changelog
+  // Async storage stats & health check
   OfflineDB.storageStats().then((st) => {
     if (isStale()) return;
     const el = $('#set-storage-info', view);
     if (el) el.textContent = `${st.trackCount} lagu offline (${formatBytes(st.totalBytes)}) · ${st.lyricsCount} lirik tersimpan`;
   });
-  fetch('/api/health').then((r) => r.json()).then((h) => {
+  fetch('/api/health').then((r) => {
+    if (!r.ok) throw new Error('offline');
+    return r.json();
+  }).then(() => {
     if (isStale()) return;
     const el = $('#set-health-info', view);
-    if (el) el.innerHTML = `<span class="health-dot"></span>Online · Backend v${esc(h.version || '1.2.0')} · Turso Sync: ${h.turso ? 'Aktif' : 'Memori Lokal'}`;
+    if (el) el.innerHTML = `<span class="health-dot"></span>Online`;
   }).catch(() => {
     if (isStale()) return;
     const el = $('#set-health-info', view);
     if (el) el.innerHTML = `<span class="health-dot off"></span>Offline — Mode lokal aktif`;
-  });
-  fetch('/api/changelog').then((r) => r.json()).then((d) => {
-    if (isStale()) return;
-    const el = $('#set-changelog', view);
-    if (el) el.textContent = (d && d.markdown) ? d.markdown : 'Belum ada catatan rilis.';
-  }).catch(() => {
-    if (isStale()) return;
-    const el = $('#set-changelog', view);
-    if (el) el.textContent = 'Catatan rilis membutuhkan koneksi internet.';
   });
 }
 

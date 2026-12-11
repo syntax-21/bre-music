@@ -23,7 +23,7 @@
 
 ## Overview
 
-Bre Music uses an Express backend as a proxy to the YouTube Music InnerTube API and plays audio on the client via the official YouTube IFrame Player. There is no user account system — favorites, playlists, playback history, offline audio files, and preferences are stored locally (`localStorage` and `IndexedDB`) and can be moved between devices via JSON Backup/Restore.
+Bre Music uses an Express backend as a proxy to the YouTube Music InnerTube API and plays audio on the client via the official YouTube IFrame Player. There is no user account system — favorites, playlists, playback history, offline audio files, cached lyrics, and preferences are stored locally (`localStorage` and `IndexedDB`) and can be transferred between devices via **6-Digit Sync Code / QR** or JSON Backup/Restore.
 
 This is an independent project and is not affiliated with YouTube, Google, or Spotify.
 
@@ -32,31 +32,36 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 ## Features
 
 ### Playback, Podcasts & Audio
-- Streaming playback via YouTube IFrame with queue controls (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, playback speed `0.5×–2×`, *Sleep timer*, and *SponsorBlock*).
-- Podcast support: dedicated **Podcasts** section (`/api/podcasts`), search filters for *Podcasts* and *Episodes*, `-15s` / `+30s` skip buttons, and automatic resume position per episode (`podpos`).
+- Streaming playback via YouTube IFrame with seamless **Audio / Video (MV)** toggle, queue controls (*Play next*, *Add to queue*, *Save queue as playlist*, *Shuffle*, *Repeat*, *SponsorBlock*), and **Radio Blacklist** (block unwanted songs or artists from autoplay).
+- Separate playback speed (`0.5×–2×`) for **Music** vs **Podcasts**, **Data Saver** mode, and **Max quality on Wi-Fi only** option.
+- Enhanced **Sleep Timer**: fixed minutes, **End of track**, smooth **5-second volume fade-out**, and a live countdown badge in Now Playing.
+- Podcast support: dedicated **Podcasts** section (`/api/podcasts`), search filters for *Podcasts* and *Episodes*, `-15s` / `+30s` skip buttons, automatic resume position (`podpos`), finished-episode badge (`poddone`), and *Unplayed* filter.
 - Stall watchdog that attempts stream recovery/skip on stalled playback and resumes when network connectivity returns.
 - Crossfade (`Off`, `3s`, `5s`, `8s`, `10s`; skipped during podcasts and active A–B loops), A–B Loop, Driving Mode (with *Wake Lock* and live lyrics + translation), Audio Visualizer, and Floating Widget / Picture-in-Picture.
-- 7-preset Equalizer, Bass Boost (native Android hardware DSP effects), and in-app Volume modal (controls Android `STREAM_MUSIC` directly and syncs with physical volume buttons).
+- **Custom 5-Band Equalizer**, 7 presets, Bass Boost, **3D Virtualizer**, **Loudness Boost**, automatic **Speaker vs Headset/Bluetooth** EQ profiles (native Android hardware DSP + Web Audio API for offline tracks in browsers), and in-app Volume modal (controls Android `STREAM_MUSIC` directly and syncs with physical volume buttons).
+- **Charts & Catalog Region Selector (`gl`)** to browse trending charts and home shelves across countries (Indonesia, Global, Japan, Korea, US, Malaysia, etc.).
 - MP3 download via a third-party converter endpoint (`/api/download-start`).
 
 ### Lyrics & Localization
-- Synced (LRC) and plain lyrics fetched from multiple sources: YouTube Music, LRCLIB, NetEase, KuGou, and lyrics.ovh (with Deezer metadata normalization).
-- Title, artist, and duration validation to filter mismatched lyrics, plus timing offset controls (`-0.5s` / `+0.5s`), karaoke mode, manual lyrics search, and PNG lyrics card export (`1080×1350`).
+- Synced (LRC) and plain lyrics fetched from multiple sources: YouTube Music, LRCLIB, NetEase, KuGou, and lyrics.ovh (with Deezer metadata normalization), cached locally in `IndexedDB` for instant replay and offline use.
+- **Lyrics Romanization / Transliteration** (`Aa` — Romaji, romanized Hangul, Pinyin, Arabic, etc.), manual `.lrc` file import for offline tracks, timing offset controls (`-0.5s` / `+0.5s`), karaoke mode, manual lyrics search, and PNG lyrics card export (`1080×1350`).
 - UI and lyrics support for **48 languages**: 8 manually translated presets (`en` built-in + lazy-loaded `public/i18n/{id,ms,ja,ko,zh-CN,es,ar}.json`) and 40 auto-translated languages cached locally. Languages not directly supported by YouTube Music (such as `jw` and `su`) automatically fall back to `hl=id` while localizing shelf titles.
 - Automatic RTL layout for `ar`, `he`, `fa`, and `ur`.
 
-### Library & Offline
-- Local audio player (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`) stored in `IndexedDB`, with ID3v2 metadata parsing (title, artist, album, embedded cover art).
-- Public link import from Spotify (`playlist`, `album`, `track`) and YouTube/YouTube Music, matched against the YouTube Music catalog.
-- Local playlists with custom cover upload, shareable playlist links (`#/sharepl/...`), listening stats card export (`1080×1350` PNG), and JSON Backup/Restore.
+### Library, Personalization, Social & True Offline
+- **True Offline Mode:** *Network-First with Cache Fallback* Service Worker (`public/sw.js`) and Android WebView cache fallback allow opening the app and playing `IndexedDB` local tracks (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`, ID3v2 tags & cover art) without an internet connection.
+- **Voice Search** (Web Speech API), in-playlist search & sorting, duplicate track removal, and mobile swipe gestures on track rows (swipe right = *Play Next*, swipe left = *Favorite*).
+- **Themes & Settings (`#/settings`):** Dark, **AMOLED Pure Black**, and Light themes, customizable accent colors including **Dynamic Cover Accent**, storage usage inspector, and connection status.
+- **Accountless Device Sync & Listening Room:** Transfer libraries & settings across devices via one-time **6-Digit Code & QR Code** (10-minute TTL), or host/join a real-time **Listening Room (Jam Session)** with a shared guest queue.
+- Public link import from Spotify (`playlist`, `album`, `track`) and YouTube/YouTube Music, local playlists with custom covers, shareable playlist links (`#/sharepl/...`), period-filtered listening stats (**7 Days / 30 Days / All Time** + peak listening hour + **Bre Recap / Bre Wrapped** PNG export), and JSON Backup/Restore v3.
 
-### Android APK (`v1.1.0`)
-- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback (`WakeLock` + `WifiLock` + screen-toggle recovery), `MediaSessionCompat` lock-screen controls with duration, playback speed & seek bar, auto-pause on headset/Bluetooth disconnect, and a home screen widget.
-- Native Android media volume control (`AudioManager.STREAM_MUSIC`) with quick-access buttons in Home and Now Playing, synced bidirectionally with hardware volume keys.
-- Origin-guarded `BreAndroidBridge` and WebView navigation (main frame locked to `BASE_URL`, third-party links open externally).
-- Light/dark theme synced with Android system status and navigation bars.
-- In-app update check against GitHub Releases (on startup, periodically in the background via `UpdateNotifier`, or via the **Update** button) with direct APK download and signature mismatch detection.
-- Optional device registration (hashed `ANDROID_ID`, device model, OS/APK version, IP, city/country) stored in Turso with Telegram alerts for new installs and version updates.
+### Android APK (`v1.2.1`)
+- Kotlin WebView wrapper (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) with background playback (`WakeLock` + `WifiLock` + screen-toggle recovery), `MediaSessionCompat` lock-screen controls with duration, playback speed & seek bar, Chromium WebView native AudioFocus handling, and auto-pause on headset/Bluetooth disconnect.
+- **Share-to-Bre Music (`ACTION_SEND`) & Deep Links (`ACTION_VIEW`):** share any Spotify or YouTube link directly into Bre Music to play or import immediately.
+- **Local Phone Music Scanner (`MediaStore`):** scan and batch-import local audio files from device storage into the Offline tab (runtime permission requested only on demand).
+- **Home Screen Widget & App Shortcuts:** upgraded widget with Like toggle (♥) and active synced lyric line, plus launcher long-press shortcuts (*Search*, *Liked Songs*, *Offline*, *Podcasts*).
+- Native Android media volume control (`AudioManager.STREAM_MUSIC`), automatic **Headset/Bluetooth EQ profile switching** (`AudioDeviceCallback`), and origin-guarded `BreAndroidBridge` (`isTrustedOrigin()` enforced on all 20 methods).
+- Dark/AMOLED/Light theme synced with Android system status and navigation bars, in-app GitHub Releases updater (`AppUpdater` + `UpdateNotifier`), and optional Turso device registration + Telegram alerts.
 
 ---
 
@@ -68,6 +73,7 @@ Requires Node.js 18+ (Node.js 20 recommended).
 git clone <repo-url>
 cd bre-music
 npm install
+npm test
 npm start
 ```
 
@@ -91,7 +97,7 @@ Configure these under **Vercel → Project → Settings → Environment Variable
 
 | Variable | Description |
 | --- | --- |
-| `TURSO_DATABASE_URL` | Turso database URL (`libsql://...`) for storing Android device records |
+| `TURSO_DATABASE_URL` | Turso database URL (`libsql://...`) for Android device records, Device Sync, and Listening Rooms |
 | `TURSO_AUTH_TOKEN` | Turso Read & Write auth token |
 | `TELEGRAM_BOT_TOKEN` | Bot token from `@BotFather` for install/update notifications |
 | `TELEGRAM_CHAT_ID` | Target Telegram user or group chat ID |
@@ -147,7 +153,7 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 | `Shift` + `→` | Next track |
 | `Shift` + `←` | Previous track |
 | `Esc` | Close Driving Mode / Modal / Now Playing |
-| `L` | Toggle Dark / Light theme |
+| `L` | Cycle Dark / AMOLED / Light theme |
 | `M` | Mute / Unmute |
 | `P` | Toggle Floating Widget |
 
@@ -157,15 +163,18 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 
 | Endpoint | Method | Description |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Home shelves, charts, mood/genre categories, and curated podcast topics (`?hl=`) |
-| `/api/search`, `/api/suggest` | `GET` | Catalog search and autocomplete suggestions (`?q=`, `?filter=`, `?hl=`) |
-| `/api/next`, `/api/related`, `/api/browse` | `GET` | Radio queue, related items, and album/artist/playlist details (`?hl=`) |
+| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Home shelves, charts, mood/genre categories, and curated podcast topics (`?hl=`, `?gl=`) |
+| `/api/search`, `/api/suggest` | `GET` | Catalog search and autocomplete suggestions (`?q=`, `?filter=`, `?hl=`, `?gl=`) |
+| `/api/next`, `/api/related`, `/api/browse` | `GET` | Radio queue, related items, and album/artist/playlist details (`?hl=`, `?gl=`) |
 | `/api/lyrics` | `GET` | Multi-source synced and plain lyrics lookup |
-| `/api/translate` | `POST` | Text/lyrics translation (`target`, `source`, `lines`) |
-| `/api/spotify-import` | `GET` | Reads public Spotify embed metadata and matches tracks to YouTube Music |
+| `/api/translate`, `/api/romanize` | `POST` | Text/lyrics translation and script romanization/transliteration (rate-limited) |
+| `/api/sync/push`, `/api/sync/pull/:code` | `POST` / `GET` | One-time 6-digit accountless device sync transfer (10-minute TTL) |
+| `/api/room/create`, `/api/room/:code`, `/api/room/:code/state`, `/api/room/:code/queue` | `POST` / `GET` | Real-time Listening Room (Jam Session) creation, polling, host playback control, and guest queue |
+| `/api/spotify-import` | `GET` | Reads public Spotify embed metadata and matches tracks to YouTube Music (rate-limited) |
 | `/api/sponsorblock` | `GET` | Non-music segments for auto-skip |
 | `/api/download-start`, `/api/download-progress` | `GET` | Starts and polls third-party MP3 conversion jobs |
-| `/api/thumb`, `/api/resolve` | `GET` | Cover image proxy (Google/YT domains only) and YT/Spotify URL resolver |
+| `/api/thumb`, `/api/resolve` | `GET` | Cover image proxy (Google/YT domains only) and YT/Spotify/Bre Music URL resolver |
+| `/api/health` | `GET` | Server connection health status |
 | `/api/device-register` | `POST` | Stores Android device info in Turso and sends Telegram alerts |
 | `/api/admin/devices` | `GET` | Device statistics and table (JSON or `?view=html`, requires `ADMIN_SECRET`) |
 
@@ -181,6 +190,7 @@ bre-music/
 │   ├── media.js
 │   ├── lyrics.js
 │   ├── translate.js
+│   ├── social.js
 │   └── devices.js
 ├── public/
 │   ├── index.html
@@ -203,13 +213,15 @@ bre-music/
 │       ├── lyrics.js
 │       ├── ui.js
 │       ├── router.js
+│       ├── features.js
 │       ├── modals.js
 │       ├── widgets.js
 │       └── views/
 │           ├── home.js
 │           ├── search.js
 │           ├── library.js
-│           └── import-backup.js
+│           ├── import-backup.js
+│           └── settings.js
 ├── android/
 │   └── app/
 │       ├── build.gradle.kts
@@ -221,11 +233,14 @@ bre-music/
 │           │   ├── UpdateNotifier.kt
 │           │   ├── DeviceRegistrar.kt
 │           │   ├── AudioEffectsController.kt
+│           │   ├── LocalAudioScanner.kt
 │           │   ├── FileSaver.kt
 │           │   ├── BackgroundWebView.kt
 │           │   ├── MusicPlaybackService.kt
 │           │   └── BreMusicWidgetProvider.kt
 │           └── res/
+├── test/
+│   └── unit.test.js
 ├── .github/workflows/
 │   ├── ci.yml
 │   └── build-apk.yml
@@ -245,7 +260,8 @@ bre-music/
 - **Third-party dependencies:** catalog and playback depend on YouTube Music and YouTube IFrame; Spotify import depends on public Spotify embed pages; MP3 downloads depend on external converter availability (`loader.to`).
 - **Lyrics coverage:** covers, live recordings, remixes, and obscure releases are often absent from public lyrics databases and may require manual lookup in the Lyrics tab.
 - **Sideloaded APKs:** installing an APK outside Google Play can still trigger Google Play Protect prompts even when signed with a release keystore. To avoid APK installation, install the web app as a PWA from your browser.
-- **Local storage only:** without user accounts, clearing browser storage or uninstalling the app deletes local playlists and history unless exported via Backup JSON beforehand.
+- **Local storage only:** without user accounts, clearing browser storage or uninstalling the app deletes local playlists and history unless transferred via **Device Sync (6-Digit Code / QR)** or exported via Backup JSON beforehand.
+- **True Offline prerequisite:** the app must be opened at least once while online so the Service Worker / WebView can cache the app shell. Only local audio files imported into the Offline tab (`IndexedDB`) play without internet; YouTube streams require a connection.
 
 ---
 

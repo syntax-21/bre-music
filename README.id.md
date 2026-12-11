@@ -23,7 +23,7 @@
 
 ## Tentang Proyek
 
-Bre Music menggunakan backend Express sebagai proxy ke InnerTube API YouTube Music, dan memutar audio di sisi klien lewat YouTube IFrame Player. Tidak ada sistem akun — koleksi, playlist, riwayat, lagu offline, dan pengaturan disimpan di perangkat (`localStorage` & `IndexedDB`) dan bisa dipindahkan lewat file Backup/Restore JSON.
+Bre Music menggunakan backend Express sebagai proxy ke InnerTube API YouTube Music, dan memutar audio di sisi klien lewat YouTube IFrame Player. Tidak ada sistem akun — koleksi, playlist, riwayat, lagu offline, cache lirik, dan pengaturan disimpan di perangkat (`localStorage` & `IndexedDB`) serta dapat dipindahkan antar perangkat lewat **Kode Sinkronisasi 6 Digit / QR** maupun file Backup/Restore JSON.
 
 Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spotify.
 
@@ -32,31 +32,36 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 ## Fitur
 
 ### Pemutaran, Podcast & Audio
-- Pemutaran streaming lewat YouTube IFrame dengan kontrol antrian (*Play next*, *Add to queue*, *Shuffle*, *Repeat*, kecepatan `0.5×–2×`, *Sleep timer*, dan *SponsorBlock*).
-- Dukungan Podcast: halaman **Podcast** (`/api/podcasts`), filter pencarian *Podcast* & *Episode*, tombol lompat `-15d` / `+30d`, serta simpan posisi terakhir per episode (`podpos`).
+- Pemutaran streaming lewat YouTube IFrame dengan saklar **Audio / Video (MV)** tanpa memutus suara, kontrol antrian (*Play next*, *Add to queue*, *Simpan antrian jadi playlist*, *Shuffle*, *Repeat*, *SponsorBlock*), serta **Daftar Blokir Radio** (blokir lagu/artis dari autoplay).
+- Kecepatan putar (`0.5×–2×`) **terpisah antara Musik dan Podcast**, **Mode Hemat Kuota**, dan opsi **Kualitas Maksimal hanya di Wi-Fi**.
+- **Sleep Timer** lengkap: pilihan menit, **Akhir lagu ini**, efek **fade-out halus 5 detik** sebelum jeda, serta badge hitung mundur langsung di Now Playing.
+- Dukungan Podcast: halaman **Podcast** (`/api/podcasts`), filter pencarian *Podcast* & *Episode*, tombol lompat `-15d` / `+30d`, simpan posisi terakhir (`podpos`), lencana selesai (`poddone`), dan filter episode *Belum diputar*.
 - Pemulihan otomatis saat stream berhenti (*watchdog* retry/skip saat *stalled* dan lanjut otomatis saat koneksi kembali).
 - Crossfade antar lagu (`Off`, `3s`, `5s`, `8s`, `10s`; otomatis dilewati saat Podcast atau A–B Loop aktif), A–B Loop, Mode Berkendara (*Driving Mode* dengan *Wake Lock* dan tampilan lirik + terjemahan), *Audio Visualizer*, dan *Floating Widget / Picture-in-Picture*.
-- Equalizer 7 preset, *Bass Boost* (API DSP hardware Android), serta menu Volume dalam aplikasi (mengatur `STREAM_MUSIC` Android langsung dan sinkron dengan tombol volume fisik).
+- **Equalizer 5-Band Custom**, 7 preset, *Bass Boost*, **Virtualizer 3D**, **Loudness Boost**, profil otomatis **Speaker vs Headset/Bluetooth** (DSP hardware Android + Web Audio API untuk lagu offline di browser), serta menu Volume dalam aplikasi (mengatur `STREAM_MUSIC` Android langsung dan sinkron dengan tombol volume fisik).
+- **Pemilih Negara/Wilayah Charts & Katalog (`gl`)** untuk menjelajahi tangga lagu dan beranda berbagai negara (Indonesia, Global, Jepang, Korea, AS, Malaysia, dll.).
 - Unduh MP3 melalui layanan konverter pihak ketiga (`/api/download-start`).
 
 ### Lirik & Bahasa
-- Pencarian lirik sinkron (LRC) dan teks biasa dari beberapa sumber: YouTube Music, LRCLIB, NetEase, KuGou, dan lyrics.ovh (dengan normalisasi judul via Deezer).
-- Pencocokan judul/artis/durasi untuk mengurangi lirik salah, ditambah pengaturan *offset* timing (`-0.5s` / `+0.5s`), mode karaoke, pencarian lirik manual, dan ekspor gambar kartu lirik (`1080×1350` PNG).
+- Pencarian lirik sinkron (LRC) dan teks biasa dari beberapa sumber: YouTube Music, LRCLIB, NetEase, KuGou, dan lyrics.ovh (dengan normalisasi judul via Deezer), tersimpan di **cache IndexedDB** agar cepat dimuat ulang dan bisa dibaca saat offline.
+- **Romanisasi / Transliterasi Lirik** (`Aa` — Romaji, Hangul Latin, Pinyin, Arab, dll.), impor file `.lrc` lokal untuk lagu offline, pengaturan *offset* timing (`-0.5s` / `+0.5s`), mode karaoke, pencarian lirik manual, dan ekspor gambar kartu lirik (`1080×1350` PNG).
 - Terjemahan UI dan lirik untuk **48 bahasa**: 8 preset terjemahan manual (`en` bawaan + lazy-load `public/i18n/{id,ms,ja,ko,zh-CN,es,ar}.json`) dan 40 bahasa lainnya diterjemahkan otomatis dari bahasa Inggris lalu disimpan di cache lokal. Bahasa yang tidak didukung langsung oleh YouTube Music (seperti `jw` dan `su`) otomatis memakai fallback `hl=id` sambil melokalisasi judul rak.
 - Dukungan arah teks RTL (`ar`, `he`, `fa`, `ur`).
 
-### Koleksi & Offline
-- Pemutar audio lokal (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`) yang disimpan di `IndexedDB`, termasuk pembacaan tag ID3v2 (judul, artis, album, sampul).
-- Impor link publik Spotify (`playlist`, `album`, `track`) dan YouTube/YouTube Music, lalu dicocokkan ke katalog YouTube Music.
-- Playlist lokal dengan opsi ganti sampul, tautan berbagi (`#/sharepl/...`), ekspor kartu statistik putar (`1080×1350` PNG), serta Backup/Restore JSON.
+### Koleksi, Personalisasi, Sosial & Mode Offline Sejati
+- **Mode Offline Sejati:** Service Worker *Network-First with Cache Fallback* (`public/sw.js`) dan fallback cache WebView Android membuat aplikasi tetap bisa dibuka tanpa sinyal untuk memutar audio lokal di `IndexedDB` (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC` + pembacaan tag ID3v2 & sampul).
+- **Pencarian Suara (Voice Search)**, pencarian & sortir di dalam Playlist/Favorit/Offline, hapus duplikat otomatis, serta gesture geser baris lagu di mobile (geser kanan = *Play Next*, geser kiri = *Favorit*).
+- **Tema & Pengaturan Terpusat (`#/settings`):** Tema Gelap, **AMOLED Hitam Murni**, dan Terang, pemilih warna aksen termasuk **Dinamis mengikuti sampul lagu**, informasi penyimpanan `IndexedDB`, dan status koneksi.
+- **Sinkronisasi Perangkat & Dengar Bareng (Tanpa Akun):** Transfer koleksi & pengaturan antar perangkat lewat **Kode 6 Digit & QR Code** (sekali pakai, berlaku 10 menit), serta **Listening Room / Dengar Bareng** sinkron waktu nyata dengan antrian tamu bersama.
+- Impor link publik Spotify (`playlist`, `album`, `track`) dan YouTube/YouTube Music, playlist lokal dengan ganti sampul & tautan berbagi (`#/sharepl/...`), statistik putar per periode (**7 Hari / 30 Hari / Semua Waktu** + jam favorit + ekspor **Bre Recap / Bre Wrapped** PNG), serta Backup/Restore JSON v3.
 
-### Android APK (`v1.1.0`)
-- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang (`WakeLock` + `WifiLock` + pemulihan layar mati), notifikasi media (`MediaSessionCompat`) lengkap dengan durasi, kecepatan putar & seek bar lock screen, *auto-pause* saat headset/Bluetooth terputus, dan widget layar utama.
-- Pengaturan volume media Android native (`AudioManager.STREAM_MUSIC`) dengan tombol akses cepat di Beranda dan Now Playing, tersinkron dua arah dengan tombol volume fisik HP.
-- Pengamanan origin pada WebView dan `BreAndroidBridge` (frame utama terkunci pada `BASE_URL`, tautan eksternal dibuka di browser luar).
-- Tema gelap/terang tersinkronisasi dengan warna *status bar* dan *navigation bar* Android.
-- Pengecekan versi baru dari GitHub Releases (saat buka, berkala di latar belakang lewat `UpdateNotifier`, atau manual lewat tombol **Update**) dan unduh APK langsung di dalam aplikasi, termasuk deteksi perbedaan tanda tangan APK.
-- Opsional: pelaporan perangkat (`ANDROID_ID` ter-hash, model, versi OS/APK, IP, kota/negara) ke Turso dan notifikasi Telegram saat install baru atau update versi.
+### Android APK (`v1.2.1`)
+- Wrapper WebView Kotlin (`com.bremusic.app`, `minSdk 24`, `targetSdk 35`) dengan pemutaran latar belakang (`WakeLock` + `WifiLock` + pemulihan layar mati), notifikasi media (`MediaSessionCompat`) lengkap dengan durasi, kecepatan putar & seek bar lock screen, penanganan AudioFocus bawaan WebView Chromium, serta *auto-pause* saat headset/Bluetooth terputus.
+- **Share-to-Bre Music (`ACTION_SEND`) & Deep Link (`ACTION_VIEW`):** bagikan tautan Spotify/YouTube langsung ke Bre Music untuk langsung memutar atau mengimpor playlist.
+- **Scan Musik Lokal HP (`MediaStore`):** pindai dan impor massal lagu MP3/FLAC di penyimpanan perangkat ke tab Offline (izin penyimpanan diminta hanya saat tombol ditekan).
+- **Widget Layar Utama & App Shortcuts:** widget diperbarui dengan tombol Favorit (♥) dan baris lirik aktif, plus pintasan tekan lama ikon launcher (*Cari Lagu*, *Lagu Disukai*, *Lagu Offline*, *Podcast*).
+- Pengaturan volume media Android native (`AudioManager.STREAM_MUSIC`), pergantian otomatis profil EQ **Speaker vs Headset/Bluetooth** (`AudioDeviceCallback`), dan pengamanan origin `isTrustedOrigin()` pada seluruh 20 metode `BreAndroidBridge`.
+- Tema Gelap/AMOLED/Terang tersinkronisasi dengan *status bar* & *navigation bar* Android, pembaruan otomatis dari GitHub Releases (`AppUpdater` + `UpdateNotifier`), serta opsional pelaporan perangkat ke Turso + notifikasi Telegram.
 
 ---
 
@@ -68,6 +73,7 @@ Membutuhkan Node.js 18+ (disarankan Node.js 20).
 git clone <url-repo>
 cd bre-music
 npm install
+npm test
 npm start
 ```
 
@@ -91,7 +97,7 @@ Atur di **Vercel → Project → Settings → Environment Variables** lalu redep
 
 | Variabel | Keterangan |
 | --- | --- |
-| `TURSO_DATABASE_URL` | URL database Turso (`libsql://...`) untuk menyimpan data perangkat Android |
+| `TURSO_DATABASE_URL` | URL database Turso (`libsql://...`) untuk data perangkat Android, Sinkronisasi Perangkat, dan Listening Room |
 | `TURSO_AUTH_TOKEN` | Token Read & Write database Turso |
 | `TELEGRAM_BOT_TOKEN` | Token bot dari `@BotFather` untuk notifikasi install baru & update |
 | `TELEGRAM_CHAT_ID` | ID chat pribadi atau grup tujuan notifikasi |
@@ -147,7 +153,7 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 | `Shift` + `→` | Lagu berikutnya |
 | `Shift` + `←` | Lagu sebelumnya |
 | `Esc` | Tutup Driving Mode / Modal / Now Playing |
-| `L` | Ganti tema Gelap / Terang |
+| `L` | Ganti tema Gelap / AMOLED / Terang |
 | `M` | Mute / Unmute |
 | `P` | Buka / Tutup Widget Mengambang |
 
@@ -157,15 +163,18 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 
 | Endpoint | Metode | Deskripsi |
 | --- | --- | --- |
-| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Katalog beranda, tangga lagu, mood/genre, dan topik podcast (`?hl=`) |
-| `/api/search`, `/api/suggest` | `GET` | Pencarian & saran kata kunci (`?q=`, `?filter=`, `?hl=`) |
-| `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, detail album/artis/playlist (`?hl=`) |
+| `/api/home`, `/api/charts`, `/api/moods`, `/api/podcasts` | `GET` | Katalog beranda, tangga lagu, mood/genre, dan topik podcast (`?hl=`, `?gl=`) |
+| `/api/search`, `/api/suggest` | `GET` | Pencarian & saran kata kunci (`?q=`, `?filter=`, `?hl=`, `?gl=`) |
+| `/api/next`, `/api/related`, `/api/browse` | `GET` | Antrian radio, rekomendasi terkait, detail album/artis/playlist (`?hl=`, `?gl=`) |
 | `/api/lyrics` | `GET` | Pengambilan lirik sinkron & teks biasa multi-sumber |
-| `/api/translate` | `POST` | Terjemahan teks/lirik (`target`, `source`, `lines`) |
-| `/api/spotify-import` | `GET` | Membaca metadata publik Spotify dan mencocokkan track ke YouTube Music |
+| `/api/translate`, `/api/romanize` | `POST` | Terjemahan teks/lirik dan romanisasi/transliterasi aksara (dengan rate-limit) |
+| `/api/sync/push`, `/api/sync/pull/:code` | `POST` / `GET` | Transfer sinkronisasi antar perangkat dengan kode 6 digit sekali pakai (TTL 10 menit) |
+| `/api/room/create`, `/api/room/:code`, `/api/room/:code/state`, `/api/room/:code/queue` | `POST` / `GET` | Pembuatan Listening Room (Dengar Bareng), polling sinkron, kontrol host, dan antrian tamu |
+| `/api/spotify-import` | `GET` | Membaca metadata publik Spotify dan mencocokkan track ke YouTube Music (dengan rate-limit) |
 | `/api/sponsorblock` | `GET` | Daftar segmen non-musik untuk auto-skip |
 | `/api/download-start`, `/api/download-progress` | `GET` | Memulai & memantau konversi MP3 |
-| `/api/thumb`, `/api/resolve` | `GET` | Proxy gambar cover (domain Google/YT) & parser link YT/Spotify |
+| `/api/thumb`, `/api/resolve` | `GET` | Proxy gambar cover (domain Google/YT) & parser link YT/Spotify/Bre Music |
+| `/api/health` | `GET` | Status kesehatan koneksi server |
 | `/api/device-register` | `POST` | Mencatat perangkat Android ke Turso dan mengirim notifikasi Telegram |
 | `/api/admin/devices` | `GET` | Rekap perangkat Android (JSON / `?view=html`, memerlukan `ADMIN_SECRET`) |
 
@@ -181,6 +190,7 @@ bre-music/
 │   ├── media.js
 │   ├── lyrics.js
 │   ├── translate.js
+│   ├── social.js
 │   └── devices.js
 ├── public/
 │   ├── index.html
@@ -203,13 +213,15 @@ bre-music/
 │       ├── lyrics.js
 │       ├── ui.js
 │       ├── router.js
+│       ├── features.js
 │       ├── modals.js
 │       ├── widgets.js
 │       └── views/
 │           ├── home.js
 │           ├── search.js
 │           ├── library.js
-│           └── import-backup.js
+│           ├── import-backup.js
+│           └── settings.js
 ├── android/
 │   └── app/
 │       ├── build.gradle.kts
@@ -221,11 +233,14 @@ bre-music/
 │           │   ├── UpdateNotifier.kt
 │           │   ├── DeviceRegistrar.kt
 │           │   ├── AudioEffectsController.kt
+│           │   ├── LocalAudioScanner.kt
 │           │   ├── FileSaver.kt
 │           │   ├── BackgroundWebView.kt
 │           │   ├── MusicPlaybackService.kt
 │           │   └── BreMusicWidgetProvider.kt
 │           └── res/
+├── test/
+│   └── unit.test.js
 ├── .github/workflows/
 │   ├── ci.yml
 │   └── build-apk.yml
@@ -245,7 +260,8 @@ bre-music/
 - **Ketergantungan pihak ketiga:** katalog dan pemutaran bergantung pada YouTube Music / YouTube IFrame; impor Spotify bergantung pada halaman embed publik Spotify; unduh MP3 bergantung pada ketersediaan konverter eksternal (`loader.to`).
 - **Akurasi lirik:** lagu cover, live, remix, atau rilisan lokal jarang tersedia di database lirik publik sehingga mungkin perlu dicari manual di tab Lirik.
 - **APK di luar Play Store:** pemasangan APK sideload di Android tetap dapat menampilkan peringatan Google Play Protect meskipun sudah ditandatangani dengan keystore rilis. Jika ingin menghindari pemasangan APK, aplikasi bisa dipasang sebagai PWA langsung dari browser.
-- **Data lokal:** karena tidak memakai akun, menghapus data browser atau uninstall aplikasi akan menghapus playlist/riwayat lokal kecuali sudah dicadangkan lewat file Backup JSON.
+- **Data lokal:** karena tidak memakai akun, menghapus data browser atau uninstall aplikasi akan menghapus playlist/riwayat lokal kecuali sudah dipindahkan lewat **Sinkronisasi Perangkat (Kode 6 Digit / QR)** atau dicadangkan lewat file Backup JSON.
+- **Prasyarat Mode Offline Sejati:** aplikasi perlu dibuka minimal sekali saat terhubung internet agar Service Worker / WebView menyimpan cache antarmuka. Saat offline, hanya lagu lokal yang sudah diimpor ke tab Offline (`IndexedDB`) yang dapat diputar; streaming YouTube tetap memerlukan koneksi internet.
 
 ---
 

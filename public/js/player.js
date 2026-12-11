@@ -215,7 +215,8 @@ window.onYouTubeIframeAPIReady = () => {
           Player._stuckSince = 0;
           Player._stallStep = 0;
         }
-        document.body.classList.toggle('paused', e.data !== YT.PlayerState.PLAYING);
+        const visuallyPlaying = e.data === YT.PlayerState.PLAYING || (e.data === YT.PlayerState.BUFFERING && Player.wantPlay);
+        document.body.classList.toggle('paused', !visuallyPlaying);
         renderPlayButtons();
         syncPipVideo(); // keep the system PiP play/pause icon in step with the music
         if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.PAUSED) {
@@ -424,7 +425,8 @@ function activeIsPlaying() {
     const a = localAudio();
     return !!(a && !a.paused && !a.ended);
   }
-  return !!(Player.yt && Player.ready && Player.yt.getPlayerState && Player.yt.getPlayerState() === YT.PlayerState.PLAYING);
+  const st = Player.yt && Player.ready && Player.yt.getPlayerState ? Player.yt.getPlayerState() : -1;
+  return st === YT.PlayerState.PLAYING || (st === YT.PlayerState.BUFFERING && Player.wantPlay && !Player.cued);
 }
 function activeSeekTo(sec) {
   const tSec = Math.max(0, Number(sec) || 0);
@@ -781,6 +783,7 @@ function userPlay() {
 }
 function userPause() {
   Player.wantPlay = false;
+  Player._pauseRetries = 0;
   if (isOfflineSong()) {
     const a = localAudio();
     if (a) { try { a.pause(); } catch {} }
@@ -790,6 +793,8 @@ function userPause() {
     return;
   }
   if (Player.yt && Player.ready) { try { Player.yt.pauseVideo(); } catch {} }
+  document.body.classList.add('paused');
+  renderPlayButtons();
   if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
 }
 function togglePlay() {
@@ -831,7 +836,7 @@ setInterval(() => {
   if (!offline && (!Player.yt || !Player.ready || !Player.yt.getDuration)) return;
   const cur = activeCurrentTime();
   const state = offline ? (activeIsPlaying() ? 1 : 2) : (Player.yt.getPlayerState ? Player.yt.getPlayerState() : -1);
-  const playing = activeIsPlaying();
+  const playing = offline ? activeIsPlaying() : (state === YT.PlayerState.PLAYING);
   const now = Date.now();
   if (playing && _lastTick && !offline) Library.addListenTime(Player.current.videoId, Math.min(2, (now - _lastTick) / 1000));
   _lastTick = now;

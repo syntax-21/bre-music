@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.1
+Perbaikan konflik tombol Play/Pause on-off di Android dan perbaikan tata letak UI tema terang / layar lebar.
+
+- Perbaikan (Android): menghapus permintaan `AudioFocus` ganda di `MusicPlaybackService` yang sebelumnya berebut fokus audio dengan mesin pemutar WebView Chromium dan menyebabkan tombol Play/Pause bolak-balik berhenti sendiri.
+- Perbaikan (Pemutar): menstabilkan status ikon tombol Play/Pause saat buffering agar tidak berkedip on/off, serta mempercepat respons saat jeda manual.
+- Perbaikan (UI): menyembunyikan tombol Room di topbar saat tidak sedang dalam Room (`.tb-btn.hidden`), mencegah teks kolom pencarian terpotong 3 baris pada layar sedang/landscape, dan memperbaiki kontras tombol Video pada tema Terang.
+
 ## v1.2.0
 Pembaruan besar lintas Web, PWA, Backend, dan Android APK: mode offline sejati, personalisasi tampilan, pengalaman lirik & video, sinkronisasi tanpa akun, Listening Room, serta peningkatan audio & integrasi native Android.
 

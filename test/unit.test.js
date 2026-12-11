@@ -158,15 +158,10 @@ test('HTTP API: health, changelog, security headers, sync, room, SSRF guards', a
   assert.ok((hRes.headers.get('permissions-policy') || '').includes('microphone=(self)'));
   const hJson = await hRes.json();
   assert.equal(hJson.ok, true);
-  assert.equal(hJson.version, '1.2.0');
+  assert.equal(hJson.turso, undefined);
+  assert.equal(hJson.version, undefined);
 
-  // 2. Changelog
-  const cRes = await fetch(`${base}/api/changelog`);
-  assert.equal(cRes.status, 200);
-  const cJson = await cRes.json();
-  assert.ok(cJson.markdown.includes('v1.2.0'));
-
-  // 3. Device Sync push -> pull -> one-time deletion
+  // 2. Device Sync push -> pull -> one-time deletion
   const badPush = await fetch(`${base}/api/sync/push`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
