@@ -275,6 +275,7 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 .lyrics-karaoke:hover { color: #fff; transform: scale(1.08); }
 .lyrics-karaoke .ic { width: 16px; height: 16px; }
 .lyrics-karaoke.on { background: var(--accent-bright); color: #000; }
+.lyrics-karaoke.hidden { display: none !important; }
 #np-lyrics:not(.active) .lyrics-tools { display: none; }
 .lyric-tr {
   display: block; margin-top: 4px;
