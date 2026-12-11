@@ -11,10 +11,6 @@ async function viewSettings(view, isStale = () => false) {
   const th = currentTheme();
   const ac = currentAccent();
   const reg = currentRegion();
-  const bl = Library.blacklist;
-  const apkVer = (window.BreAndroid && typeof window.BreAndroid.getAppVersion === 'function')
-    ? (() => { try { return window.BreAndroid.getAppVersion(); } catch { return ''; } })()
-    : '';
   const hasApkUpdate = !!(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function');
 
   const swatches = [
@@ -29,7 +25,6 @@ async function viewSettings(view, isStale = () => false) {
   view.innerHTML = `
     <div class="hello-row">
       <div>
-        <div class="greeting">Bre Music ${apkVer ? `APK v${esc(apkVer)}` : 'v1.2.1'}</div>
         <h1 class="page-title">${esc(t('settings'))}</h1>
       </div>
     </div>
@@ -43,7 +38,6 @@ async function viewSettings(view, isStale = () => false) {
           </div>
           <div class="settings-ctrl">
             <button type="button" class="chip${th === 'dark' ? ' active' : ''}" data-set-theme="dark">${esc(t('theme_dark'))}</button>
-            <button type="button" class="chip${th === 'amoled' ? ' active' : ''}" data-set-theme="amoled">${esc(t('theme_amoled'))}</button>
             <button type="button" class="chip${th === 'light' ? ' active' : ''}" data-set-theme="light">${esc(t('theme_light'))}</button>
           </div>
         </div>
@@ -54,15 +48,6 @@ async function viewSettings(view, isStale = () => false) {
           </div>
           <div class="swatch-row">
             ${swatches.map(([id, hex, lbl]) => `<button type="button" class="swatch-btn${id === 'dynamic' ? ' dyn' : ''}${ac === id ? ' active' : ''}" data-set-accent="${id}" title="${esc(lbl)}"${hex ? ` style="background:${hex}"` : ''}></button>`).join('')}
-          </div>
-        </div>
-        <div class="settings-row">
-          <div class="settings-meta">
-            <div class="settings-lbl">${esc(t('choose_language'))}</div>
-            <div class="settings-sub">${esc(langInfo(currentLang()).name)}</div>
-          </div>
-          <div class="settings-ctrl">
-            <button type="button" class="pill-btn" id="set-lang-btn">${icon('i-globe')}<span>${esc(langInfo(currentLang()).name)}</span></button>
           </div>
         </div>
         <div class="settings-row">
@@ -118,7 +103,7 @@ async function viewSettings(view, isStale = () => false) {
         </div>
         <div class="settings-row">
           <div class="settings-meta">
-            <div class="settings-lbl">${esc(t('radio_blacklist'))} (${bl.songs.length + bl.artists.length})</div>
+            <div class="settings-lbl">${esc(t('radio_blacklist'))}</div>
             <div class="settings-sub">${esc(t('radio_blacklist_sub'))}</div>
           </div>
           <div class="settings-ctrl">
@@ -195,7 +180,6 @@ async function viewSettings(view, isStale = () => false) {
     $$('[data-set-accent]', view).forEach((x) => x.classList.toggle('active', x === b));
     toast(`${t('accent_color')}: ${b.title}`);
   }));
-  $('#set-lang-btn', view).addEventListener('click', () => openLanguageModal('app'));
   $('#set-region', view).addEventListener('change', (e) => {
     setRegion(e.target.value);
     toast(`${t('region_label')}: ${e.target.options[e.target.selectedIndex].text}`);
