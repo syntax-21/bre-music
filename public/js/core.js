@@ -95,9 +95,7 @@ function applyTint(key) {
   if (main) main.style.setProperty('--tint', hueFrom(key));
 }
 function currentTheme() {
-  const attr = document.documentElement.getAttribute('data-theme');
-  if (attr === 'light' || attr === 'amoled') return attr;
-  return 'dark';
+  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
 }
 const ACCENT_PRESETS = ['green', 'blue', 'purple', 'rose', 'amber', 'dynamic'];
 function currentAccent() {
@@ -108,17 +106,22 @@ function applyAccent(name = currentAccent()) {
   const a = ACCENT_PRESETS.includes(name) ? name : 'green';
   document.documentElement.setAttribute('data-accent', a);
   store.set('accent', a);
-  if (a === 'dynamic' && typeof _lastPlayerAccentRgb !== 'undefined' && _lastPlayerAccentRgb) {
-    applyDynamicAccentFromRgb(_lastPlayerAccentRgb);
+  if (a === 'dynamic') {
+    if (typeof _lastPlayerAccentRgb !== 'undefined' && _lastPlayerAccentRgb) {
+      applyDynamicAccentFromRgb(_lastPlayerAccentRgb);
+    } else if (typeof Player !== 'undefined' && Player.current && Player.current.thumbnail && typeof coverAccent === 'function') {
+      coverAccent(Player.current.thumbnail);
+    }
   }
 }
 function applyDynamicAccentFromRgb(rgb) {
   if (!Array.isArray(rgb) || rgb.length < 3) return;
   const root = document.documentElement;
-  // Brighten slightly for legible buttons & indicators on dark backgrounds
   const br = rgb.map((v) => Math.min(255, Math.max(60, Math.round(v * 1.25 + 24))));
+  const dk = rgb.map((v) => Math.max(10, Math.min(185, Math.round(v * 0.78))));
   root.style.setProperty('--dynamic-accent', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
   root.style.setProperty('--dynamic-accent-bright', `${br[0]}, ${br[1]}, ${br[2]}`);
+  root.style.setProperty('--dynamic-accent-dark', `${dk[0]}, ${dk[1]}, ${dk[2]}`);
 }
 function coverPlaceholder() {
   return currentTheme() === 'light' ? COVER_PH_LIGHT : COVER_PH_DARK;
@@ -145,17 +148,14 @@ function updateThemeIcon() {
   }
 }
 function setTheme(next) {
-  const valid = (next === 'light' || next === 'amoled') ? next : 'dark';
+  const valid = next === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', valid);
   store.set('theme', valid);
   updateThemeIcon();
 }
 function toggleTheme() {
-  const cur = currentTheme();
-  const next = cur === 'dark' ? 'amoled' : cur === 'amoled' ? 'light' : 'dark';
+  const next = currentTheme() === 'light' ? 'dark' : 'light';
   setTheme(next);
-  const lbl = next === 'amoled' ? t('theme_amoled') : next === 'light' ? t('theme_light') : t('theme_dark');
-  toast(lbl);
 }
 function updateOfflineBanner() {
   const b = $('#offline-banner');
