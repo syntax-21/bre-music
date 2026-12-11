@@ -35,11 +35,11 @@ async function viewSettings(view, isStale = () => false) {
     </div>
     <div class="settings-page">
       <section class="settings-group">
-        <div class="settings-group-title">Tampilan & Personalisasi</div>
+        <div class="settings-group-title">${esc(t('set_appearance'))}</div>
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('toggle_theme'))}</div>
-            <div class="settings-sub">Pilih Gelap, AMOLED Hitam murni (hemat layar OLED), atau Terang</div>
+            <div class="settings-sub">${esc(t('set_theme_sub'))}</div>
           </div>
           <div class="settings-ctrl">
             <button type="button" class="chip${th === 'dark' ? ' active' : ''}" data-set-theme="dark">${esc(t('theme_dark'))}</button>
@@ -50,7 +50,7 @@ async function viewSettings(view, isStale = () => false) {
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('accent_color'))}</div>
-            <div class="settings-sub">Aksen tombol & sorotan, termasuk mode Dinamis mengikuti sampul lagu</div>
+            <div class="settings-sub">${esc(t('set_accent_sub'))}</div>
           </div>
           <div class="swatch-row">
             ${swatches.map(([id, hex, lbl]) => `<button type="button" class="swatch-btn${id === 'dynamic' ? ' dyn' : ''}${ac === id ? ' active' : ''}" data-set-accent="${id}" title="${esc(lbl)}"${hex ? ` style="background:${hex}"` : ''}></button>`).join('')}
@@ -68,7 +68,7 @@ async function viewSettings(view, isStale = () => false) {
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('region_label'))}</div>
-            <div class="settings-sub">Mengubah tangga lagu (Charts) dan rekomendasi beranda berdasarkan negara</div>
+            <div class="settings-sub">${esc(t('set_region_sub'))}</div>
           </div>
           <div class="settings-ctrl">
             <select id="set-region" class="region-sel" aria-label="${esc(t('region_label'))}">
@@ -79,11 +79,11 @@ async function viewSettings(view, isStale = () => false) {
       </section>
 
       <section class="settings-group">
-        <div class="settings-group-title">Pemutaran & Audio</div>
+        <div class="settings-group-title">${esc(t('set_playback_audio'))}</div>
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('equalizer'))}</div>
-            <div class="settings-sub">5-Band Custom EQ, Bass Boost, 3D Virtualizer & profil Speaker/Headset</div>
+            <div class="settings-sub">${esc(t('set_eq_sub'))}</div>
           </div>
           <div class="settings-ctrl">
             <button type="button" class="pill-btn" id="set-eq-btn">${icon('i-eq')}<span>${esc(t('open'))}</span></button>
@@ -110,7 +110,7 @@ async function viewSettings(view, isStale = () => false) {
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('sponsorblock'))}</div>
-            <div class="settings-sub">Lewati intro/outro non-musik secara otomatis</div>
+            <div class="settings-sub">${esc(t('set_sb_sub'))}</div>
           </div>
           <div class="settings-ctrl">
             <button type="button" class="chip${Player.sbEnabled ? ' active' : ''}" id="set-sb">${esc(Player.sbEnabled ? t('on') : t('off'))}</button>
@@ -122,13 +122,13 @@ async function viewSettings(view, isStale = () => false) {
             <div class="settings-sub">${esc(t('radio_blacklist_sub'))}</div>
           </div>
           <div class="settings-ctrl">
-            <button type="button" class="pill-btn" id="set-bl-btn">${icon('i-block')}<span>Kelola</span></button>
+            <button type="button" class="pill-btn" id="set-bl-btn">${icon('i-block')}<span>${esc(t('manage'))}</span></button>
           </div>
         </div>
       </section>
 
       <section class="settings-group">
-        <div class="settings-group-title">Sinkronisasi & Sosial (Tanpa Akun)</div>
+        <div class="settings-group-title">${esc(t('set_sync_social'))}</div>
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('device_sync'))}</div>
@@ -153,8 +153,8 @@ async function viewSettings(view, isStale = () => false) {
         <div class="settings-group-title">${esc(t('storage_data'))}</div>
         <div class="settings-row">
           <div class="settings-meta">
-            <div class="settings-lbl">Penyimpanan Lokal (IndexedDB)</div>
-            <div class="settings-sub" id="set-storage-info">Menghitung…</div>
+            <div class="settings-lbl">${esc(t('set_local_storage'))}</div>
+            <div class="settings-sub" id="set-storage-info">${esc(t('calculating'))}</div>
           </div>
           <div class="settings-ctrl">
             <button type="button" class="pill-btn" id="set-clear-lrc">${esc(t('clear_lyrics_cache'))}</button>
@@ -162,8 +162,8 @@ async function viewSettings(view, isStale = () => false) {
         </div>
         <div class="settings-row">
           <div class="settings-meta">
-            <div class="settings-lbl">Backup & Restore JSON</div>
-            <div class="settings-sub">Cadangkan seluruh playlist, favorit, progres podcast & pengaturan</div>
+            <div class="settings-lbl">${esc(t('set_backup_title'))}</div>
+            <div class="settings-sub">${esc(t('set_backup_sub'))}</div>
           </div>
           <div class="settings-ctrl">
             <button type="button" class="pill-btn" id="set-bk-btn">${icon('i-download')}<span>${esc(t('backup'))}</span></button>
@@ -173,11 +173,11 @@ async function viewSettings(view, isStale = () => false) {
       </section>
 
       <section class="settings-group">
-        <div class="settings-group-title">Status</div>
+        <div class="settings-group-title">${esc(t('status'))}</div>
         <div class="settings-row">
           <div class="settings-meta">
             <div class="settings-lbl">${esc(t('backend_status'))}</div>
-            <div class="settings-sub" id="set-health-info">Memeriksa…</div>
+            <div class="settings-sub" id="set-health-info">${esc(t('checking'))}</div>
           </div>
           <div class="settings-ctrl">
             ${hasApkUpdate ? `<button type="button" class="pill-btn primary" id="set-upd-btn">${icon('i-repeat')}<span>${esc(t('update_app'))}</span></button>` : ''}
@@ -224,7 +224,7 @@ async function viewSettings(view, isStale = () => false) {
   $('#set-rs-btn', view).addEventListener('click', openRestoreForm);
   $('#set-clear-lrc', view).addEventListener('click', async () => {
     await OfflineDB.clearLyricsCache();
-    toast('Cache lirik dibersihkan');
+    toast(t('lyrics_cache_cleared'));
     viewSettings(view, isStale);
   });
   const updBtn = $('#set-upd-btn', view);
@@ -234,7 +234,7 @@ async function viewSettings(view, isStale = () => false) {
   OfflineDB.storageStats().then((st) => {
     if (isStale()) return;
     const el = $('#set-storage-info', view);
-    if (el) el.textContent = `${st.trackCount} lagu offline (${formatBytes(st.totalBytes)}) · ${st.lyricsCount} lirik tersimpan`;
+    if (el) el.textContent = `${st.trackCount} ${t('offline_songs_unit')} (${formatBytes(st.totalBytes)}) · ${st.lyricsCount} ${t('cached_lyrics_unit')}`;
   });
   fetch('/api/health').then((r) => {
     if (!r.ok) throw new Error('offline');
@@ -246,7 +246,7 @@ async function viewSettings(view, isStale = () => false) {
   }).catch(() => {
     if (isStale()) return;
     const el = $('#set-health-info', view);
-    if (el) el.innerHTML = `<span class="health-dot off"></span>Offline — Mode lokal aktif`;
+    if (el) el.innerHTML = `<span class="health-dot off"></span>${esc(t('offline_local_active'))}`;
   });
 }
 
@@ -259,14 +259,14 @@ function openBlacklistModal() {
   const render = () => {
     const bl = Library.blacklist;
     if (!bl.songs.length && !bl.artists.length) {
-      body.innerHTML = `<div class="pl-form-hint">Belum ada lagu atau artis yang diblokir dari radio autoplay.</div>`;
+      body.innerHTML = `<div class="pl-form-hint">${esc(t('blacklist_empty'))}</div>`;
       return;
     }
     body.innerHTML = `
       ${bl.artists.length ? `<div class="pl-list-label">${esc(t('artists'))}</div>` + bl.artists.map((a) => `
-        <div class="blacklist-item"><span>${esc(a)}</span><button type="button" class="pill-btn" data-uba="${esc(a)}" style="padding:4px 10px;font-size:12px">Buka Blokir</button></div>`).join('') : ''}
+        <div class="blacklist-item"><span>${esc(a)}</span><button type="button" class="pill-btn" data-uba="${esc(a)}" style="padding:4px 10px;font-size:12px">${esc(t('unblock'))}</button></div>`).join('') : ''}
       ${bl.songs.length ? `<div class="pl-list-label" style="margin-top:10px">${esc(t('songs'))}</div>` + bl.songs.map((s) => `
-        <div class="blacklist-item"><span>${esc(s.title)}${s.artist ? ` — ${esc(s.artist)}` : ''}</span><button type="button" class="pill-btn" data-ubs="${esc(s.videoId)}" style="padding:4px 10px;font-size:12px">Hapus</button></div>`).join('') : ''}`;
+        <div class="blacklist-item"><span>${esc(s.title)}${s.artist ? ` — ${esc(s.artist)}` : ''}</span><button type="button" class="pill-btn" data-ubs="${esc(s.videoId)}" style="padding:4px 10px;font-size:12px">${esc(t('remove'))}</button></div>`).join('') : ''}`;
     $$('[data-uba]', body).forEach((b) => b.addEventListener('click', () => { Library.unblockArtist(b.dataset.uba); render(); }));
     $$('[data-ubs]', body).forEach((b) => b.addEventListener('click', () => { Library.unblockSong(b.dataset.ubs); render(); }));
   };
