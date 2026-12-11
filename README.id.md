@@ -51,7 +51,7 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 ### Koleksi, Personalisasi, Sosial & Mode Offline Sejati
 - **Mode Offline Sejati:** Service Worker *Network-First with Cache Fallback* (`public/sw.js`) dan fallback cache WebView Android membuat aplikasi tetap bisa dibuka tanpa sinyal untuk memutar audio lokal di `IndexedDB` (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC` + pembacaan tag ID3v2 & sampul).
 - **Pencarian Suara (Voice Search)**, pencarian & sortir di dalam Playlist/Favorit/Offline, hapus duplikat otomatis, serta gesture geser baris lagu di mobile (geser kanan = *Play Next*, geser kiri = *Favorit*).
-- **Tema & Pengaturan Terpusat (`#/settings`):** Tema Gelap, **AMOLED Hitam Murni**, dan Terang, pemilih warna aksen termasuk **Dinamis mengikuti sampul lagu**, informasi penyimpanan `IndexedDB`, dan status koneksi.
+- **Tema & Pengaturan Terpusat (`#/settings`):** Tema Gelap (ramah AMOLED) dan Terang, pemilih warna aksen termasuk **Dinamis mengikuti sampul lagu**, pemilih wilayah Charts & katalog beranda, informasi penyimpanan `IndexedDB`, dan status koneksi.
 - **Sinkronisasi Perangkat & Dengar Bareng (Tanpa Akun):** Transfer koleksi & pengaturan antar perangkat lewat **Kode 6 Digit & QR Code** (sekali pakai, berlaku 10 menit), serta **Listening Room / Dengar Bareng** sinkron waktu nyata dengan antrian tamu bersama.
 - Impor link publik Spotify (`playlist`, `album`, `track`) dan YouTube/YouTube Music, playlist lokal dengan ganti sampul & tautan berbagi (`#/sharepl/...`), statistik putar per periode (**7 Hari / 30 Hari / Semua Waktu** + jam favorit + ekspor **Bre Recap / Bre Wrapped** PNG), serta Backup/Restore JSON v3.
 
@@ -61,7 +61,7 @@ Proyek ini independen dan tidak berafiliasi dengan YouTube, Google, maupun Spoti
 - **Scan Musik Lokal HP (`MediaStore`):** pindai dan impor massal lagu MP3/FLAC di penyimpanan perangkat ke tab Offline (izin penyimpanan diminta hanya saat tombol ditekan).
 - **Widget Layar Utama & App Shortcuts:** widget diperbarui dengan tombol Favorit (♥) dan baris lirik aktif, plus pintasan tekan lama ikon launcher (*Cari Lagu*, *Lagu Disukai*, *Lagu Offline*, *Podcast*).
 - Pengaturan volume media Android native (`AudioManager.STREAM_MUSIC`), pergantian otomatis profil EQ **Speaker vs Headset/Bluetooth** (`AudioDeviceCallback`), dan pengamanan origin `isTrustedOrigin()` pada seluruh 20 metode `BreAndroidBridge`.
-- Tema Gelap/AMOLED/Terang tersinkronisasi dengan *status bar* & *navigation bar* Android, pembaruan otomatis dari GitHub Releases (`AppUpdater` + `UpdateNotifier`), serta opsional pelaporan perangkat ke Turso + notifikasi Telegram.
+- Tema Gelap dan Terang tersinkronisasi dengan *status bar* & *navigation bar* Android, pembaruan otomatis dari GitHub Releases (`AppUpdater` + `UpdateNotifier`), serta opsional pelaporan perangkat ke Turso + notifikasi Telegram.
 
 ---
 
@@ -153,7 +153,7 @@ Jika 4 secret tersebut tidak diisi, workflow akan membangun Debug APK dengan cac
 | `Shift` + `→` | Lagu berikutnya |
 | `Shift` + `←` | Lagu sebelumnya |
 | `Esc` | Tutup Driving Mode / Modal / Now Playing |
-| `L` | Ganti tema Gelap / AMOLED / Terang |
+| `L` | Ganti tema Gelap / Terang |
 | `M` | Mute / Unmute |
 | `P` | Buka / Tutup Widget Mengambang |
 
