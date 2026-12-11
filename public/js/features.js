@@ -207,14 +207,14 @@ function openDeviceSyncModal(initialTab = 'send') {
             <div class="sync-code-box">
               <div class="sync-code-val">${esc(j.code)}</div>
               ${qr ? `<div class="qr-wrap">${qr}</div>` : ''}
-              <div class="pl-form-hint" style="margin:0;text-align:center">Berlaku 10 menit (sekali pakai). Masukkan kode ini di perangkat tujuan.</div>
-              <button type="button" class="pill-btn" id="sync-copy-code">${icon('i-share')}<span>Salin Kode</span></button>
+              <div class="pl-form-hint" style="margin:0;text-align:center">${esc(t('sync_code_hint'))}</div>
+              <button type="button" class="pill-btn" id="sync-copy-code">${icon('i-share')}<span>${esc(t('copy_code'))}</span></button>
             </div>`;
           $('#sync-copy-code', panel).addEventListener('click', async () => {
             try { await navigator.clipboard.writeText(j.code); toast(t('link_copied')); } catch { toast(j.code); }
           });
         } catch (e) {
-          toast('Gagal membuat kode: ' + (e.message || 'error'));
+          toast(`${t('sync_code_failed')}: ${e.message || 'error'}`);
         } finally {
           btn.disabled = false;
         }
@@ -222,7 +222,7 @@ function openDeviceSyncModal(initialTab = 'send') {
     } else {
       panel.innerHTML = `
         <form class="pl-form" id="sync-recv-form" autocomplete="off">
-          <label class="pl-form-label" for="sync-code-inp">Kode 6 Digit</label>
+          <label class="pl-form-label" for="sync-code-inp">${esc(t('sync_code_label'))}</label>
           <input id="sync-code-inp" class="pl-form-input" type="text" maxlength="6" placeholder="AB3K9Z" style="text-transform:uppercase;letter-spacing:0.2em;text-align:center;font-size:22px" />
           <div class="pl-form-hint">${esc(t('restore_hint'))}</div>
           <div class="pl-form-actions">
@@ -243,7 +243,7 @@ function openDeviceSyncModal(initialTab = 'send') {
           if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
           applyBackupPayload(j);
         } catch (err) {
-          toast('Gagal sinkron: ' + (err.message || 'kode tidak valid'));
+          toast(`${t('sync_pull_failed')}: ${err.message || ''}`);
           btn.disabled = false;
         }
       });
@@ -279,8 +279,8 @@ const RoomSync = {
     }
     banner.classList.remove('hidden');
     const count = (this.lastState && this.lastState.listeners) || 1;
-    const role = this.isHost ? 'Host' : 'Tamu';
-    if (txt) txt.textContent = `Room ${this.code} · ${role} · ${count} pendengar`;
+    const role = this.isHost ? t('room_host') : t('room_guest');
+    if (txt) txt.textContent = `Room ${this.code} · ${role} · ${count} ${t('room_listeners')}`;
   },
 
   async create(name) {
@@ -306,13 +306,13 @@ const RoomSync = {
     this._knownRoomQ = new Set((j.state.queue || []).map((q) => q.videoId));
     this.startPolling();
     this.updateUI();
-    toast(`Room ${this.code} dibuat`);
+    toast(`${t('room_created')}: ${this.code}`);
     return j;
   },
 
   async join(rawCode) {
     const code = String(rawCode || '').trim().toUpperCase();
-    if (!/^[A-Z2-9]{6}$/.test(code)) throw new Error('Kode room harus 6 karakter');
+    if (!/^[A-Z2-9]{6}$/.test(code)) throw new Error(t('room_code_invalid'));
     const r = await fetch(`/api/room/${encodeURIComponent(code)}?peer=${encodeURIComponent(this.peerId)}`);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -324,12 +324,12 @@ const RoomSync = {
     this.startPolling();
     this.updateUI();
     this.applyGuestState(j);
-    toast(`Bergabung ke Room ${code}`);
+    toast(`${t('room_joined')} ${code}`);
     return j;
   },
 
   joinFromRoute(code) {
-    this.join(code).then(() => openRoomModal()).catch((e) => toast(e.message || 'Room tidak ditemukan'));
+    this.join(code).then(() => openRoomModal()).catch((e) => toast(e.message || t('room_not_found')));
   },
 
   leave(silent = false) {
@@ -341,7 +341,7 @@ const RoomSync = {
     this.lastState = null;
     this._knownRoomQ.clear();
     this.updateUI();
-    if (!silent) toast('Keluar dari Listening Room');
+    if (!silent) toast(t('room_left'));
   },
 
   startPolling() {
@@ -353,7 +353,7 @@ const RoomSync = {
     if (!this.code) return;
     try {
       const r = await fetch(`/api/room/${encodeURIComponent(this.code)}?peer=${encodeURIComponent(this.peerId)}`);
-      if (r.status === 404) { this.leave(true); toast('Listening Room berakhir'); return; }
+      if (r.status === 404) { this.leave(true); toast(t('room_ended')); return; }
       if (!r.ok) return;
       const st = await r.json();
       this.lastState = st;
@@ -436,9 +436,9 @@ const RoomSync = {
     });
     if (r.ok) {
       this.lastState = await r.json();
-      toast(`Ditambahkan ke Room ${this.code}`);
+      toast(`${t('room_added_track')} ${this.code}`);
     } else {
-      toast('Gagal menambahkan ke Room');
+      toast(t('room_add_failed'));
     }
   },
 };
@@ -456,12 +456,12 @@ function openRoomModal() {
     const st = RoomSync.lastState || {};
     body.innerHTML = `
       <div class="sync-code-box">
-        <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase">${RoomSync.isHost ? 'HOST ROOM' : 'TAMU ROOM'} · ${st.listeners || 1} PENDENGAR</div>
+        <div style="font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase">${esc(RoomSync.isHost ? t('room_host') : t('room_guest'))} · ${st.listeners || 1} ${esc(t('room_listeners'))}</div>
         <div class="sync-code-val">${esc(RoomSync.code)}</div>
         ${qr ? `<div class="qr-wrap">${qr}</div>` : ''}
         <div class="share-card-actions" style="width:100%">
-          <button type="button" class="pill-btn primary" id="rm-share">${icon('i-share')}<span>Bagikan Link</span></button>
-          ${RoomSync.isHost ? `<button type="button" class="pill-btn" id="rm-sync-now">${icon('i-repeat')}<span>Sinkronkan</span></button>` : ''}
+          <button type="button" class="pill-btn primary" id="rm-share">${icon('i-share')}<span>${esc(t('room_share_link'))}</span></button>
+          ${RoomSync.isHost ? `<button type="button" class="pill-btn" id="rm-sync-now">${icon('i-repeat')}<span>${esc(t('room_sync_now'))}</span></button>` : ''}
           <button type="button" class="pill-btn" id="rm-leave">${icon('i-x')}<span>${esc(t('room_leave'))}</span></button>
         </div>
       </div>`;
@@ -472,26 +472,26 @@ function openRoomModal() {
       try { await navigator.clipboard.writeText(shareUrl); toast(t('link_copied')); } catch { toast(shareUrl); }
     });
     const sn = $('#rm-sync-now', body);
-    if (sn) sn.addEventListener('click', () => { RoomSync.pushHostState(); toast('Status room disinkronkan'); });
+    if (sn) sn.addEventListener('click', () => { RoomSync.pushHostState(); toast(t('room_synced')); });
     $('#rm-leave', body).addEventListener('click', () => { RoomSync.leave(); closeModal(); });
   } else {
     body.innerHTML = `
       <div class="pl-form-hint">${esc(t('listening_room_sub'))}</div>
       <div class="pl-form" style="gap:10px">
         <button type="button" class="pill-btn primary" id="rm-create-btn" style="justify-content:center">${icon('i-users')}<span>${esc(t('room_create'))}</span></button>
-        <div style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;margin:4px 0">ATAU GABUNG ROOM TEMAN</div>
+        <div style="text-align:center;font-size:12px;color:var(--muted);font-weight:700;margin:4px 0">${esc(t('room_or_join'))}</div>
         <form id="rm-join-form" class="pl-form" autocomplete="off">
-          <input id="rm-code-inp" class="pl-form-input" type="text" maxlength="6" placeholder="Kode 6 karakter…" style="text-transform:uppercase;letter-spacing:0.2em;text-align:center;font-size:20px" />
+          <input id="rm-code-inp" class="pl-form-input" type="text" maxlength="6" placeholder="${esc(t('room_code_ph'))}" style="text-transform:uppercase;letter-spacing:0.2em;text-align:center;font-size:20px" />
           <button type="submit" class="pill-btn" style="justify-content:center">${icon('i-fwd')}<span>${esc(t('room_join'))}</span></button>
         </form>
       </div>`;
     $('#rm-create-btn', body).addEventListener('click', async () => {
-      try { await RoomSync.create(); openRoomModal(); } catch (e) { toast(e.message || 'Gagal membuat room'); }
+      try { await RoomSync.create(); openRoomModal(); } catch (e) { toast(e.message || t('room_not_found')); }
     });
     $('#rm-join-form', body).addEventListener('submit', async (e) => {
       e.preventDefault();
       const code = ($('#rm-code-inp', body).value || '').trim().toUpperCase();
-      try { await RoomSync.join(code); openRoomModal(); } catch (err) { toast(err.message || 'Room tidak ditemukan'); }
+      try { await RoomSync.join(code); openRoomModal(); } catch (err) { toast(err.message || t('room_not_found')); }
     });
   }
   modal.classList.remove('hidden');
@@ -559,19 +559,19 @@ window.__breLocalAudioList = (jsonStr) => {
   if (actions) actions.classList.remove('hidden');
   $('#modal-title').textContent = t('scan_local_audio');
   if (!Array.isArray(items) || !items.length) {
-    body.innerHTML = `<div class="pl-form-hint">Tidak ditemukan file audio lokal di perangkat (atau izin penyimpanan ditolak).</div>`;
+    body.innerHTML = `<div class="pl-form-hint">${esc(t('scan_no_audio'))}</div>`;
     modal.classList.remove('hidden');
     return;
   }
   const selected = new Set(items.slice(0, 20).map((x) => x.id));
   body.innerHTML = `
-    <div class="pl-form-hint">Ditemukan <b>${items.length}</b> file audio lokal (maks 25MB/file). Pilih yang ingin diimpor ke tab Offline:</div>
+    <div class="pl-form-hint"><b>${items.length}</b> ${esc(t('scan_found_hint'))}</div>
     <div class="card-picker-list" id="scan-pick-list" style="max-height:44vh">
       ${items.map((x) => `<button type="button" class="card-line-pick${selected.has(x.id) ? ' sel' : ''}" data-mid="${esc(x.id)}">${esc(x.title)} — <span style="opacity:.7">${esc(x.artist || 'Unknown')} (${fmtTime(x.duration)})</span></button>`).join('')}
     </div>
     <div class="share-card-actions" style="margin-top:12px">
-      <button type="button" class="pill-btn" id="scan-all-btn">Pilih Semua</button>
-      <button type="button" class="pill-btn primary" id="scan-go-btn">${icon('i-download')}<span>Impor (<span id="scan-cnt">${selected.size}</span>)</span></button>
+      <button type="button" class="pill-btn" id="scan-all-btn">${esc(t('select_all'))}</button>
+      <button type="button" class="pill-btn primary" id="scan-go-btn">${icon('i-download')}<span>${esc(t('import_btn'))} (<span id="scan-cnt">${selected.size}</span>)</span></button>
     </div>`;
   const updateCnt = () => { const el = $('#scan-cnt', body); if (el) el.textContent = String(selected.size); };
   $$('.card-line-pick', body).forEach((b) => b.addEventListener('click', () => {
@@ -593,7 +593,7 @@ window.__breLocalAudioList = (jsonStr) => {
     _androidScanImportQueue = items.filter((x) => selected.has(x.id));
     _androidScanImported = 0;
     closeModal();
-    toast(`Mengimpor ${_androidScanImportQueue.length} lagu lokal…`);
+    toast(`${t('importing')} (${_androidScanImportQueue.length})`);
     _importNextScannedAudio();
   });
   modal.classList.remove('hidden');
@@ -601,7 +601,7 @@ window.__breLocalAudioList = (jsonStr) => {
 function _importNextScannedAudio() {
   if (!_androidScanImportQueue.length) {
     if (_androidScanImported > 0) {
-      toast(`${_androidScanImported} lagu lokal ditambahkan ke Offline`);
+      toast(`+${_androidScanImported} ${t('offline_songs_unit')}`);
       if ((location.hash || '').startsWith('#/library')) route();
     }
     return;
