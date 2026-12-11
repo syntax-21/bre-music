@@ -1,7 +1,7 @@
 /* Bre Music v1.2.0 — Network-First Service Worker with Offline App-Shell Fallback.
    Online: always fetches fresh assets from server (zero stale-cache issue) and updates cache.
    Offline: serves cached app shell so IndexedDB offline songs & cached lyrics keep working without 404. */
-const CACHE_NAME = 'bre-shell-v121';
+const CACHE_NAME = 'bre-shell-v122';
 const CORE_SHELL = [
   '/',
   '/index.html',
