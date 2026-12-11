@@ -126,6 +126,7 @@ html[data-theme="light"] .art-ph { background: linear-gradient(145deg, #e8e8e8, 
   transition: opacity 0.22s, transform 0.22s;
 }
 .card:hover .art .play-ov { opacity: 1; transform: translateY(0); }
+html[data-theme="light"] .card .art .play-ov { background: var(--accent); color: #fff; }
 .play-ov .ic { width: 20px; height: 20px; }
 .card .t {
   margin-top: 12px; font-size: 15px; font-weight: 700; line-height: 1.3;
@@ -262,7 +263,9 @@ html[data-theme="light"] .detail-head {
   background: var(--accent-bright); border-color: transparent; color: #000;
   padding: 14px 32px; font-size: 15px;
 }
-.pill-btn.primary:hover { background: #3be477; transform: scale(1.05); }
+.pill-btn.primary:hover { background: color-mix(in srgb, var(--accent-bright) 84%, #ffffff); transform: scale(1.05); }
+html[data-theme="light"] .pill-btn.primary { background: var(--accent); color: #fff; }
+html[data-theme="light"] .pill-btn.primary:hover { background: var(--accent-bright); color: #fff; }
 .pill-btn:disabled, .pill-btn.primary:disabled { opacity: 0.5; pointer-events: none; transform: none; }
 
 /* Big round green play button on detail pages (Spotify).
@@ -274,7 +277,9 @@ html[data-theme="light"] .detail-head {
 }
 .pill-btn.play-main span { display: none; } /* icon-only; label kept in DOM + title for a11y */
 .pill-btn.play-main .ic { width: 24px; height: 24px; margin-left: 2px; } /* optical centering */
-.pill-btn.primary.play-main:hover { transform: scale(1.06); background: #3be477; }
+.pill-btn.primary.play-main:hover { transform: scale(1.06); background: color-mix(in srgb, var(--accent-bright) 84%, #ffffff); }
+html[data-theme="light"] .pill-btn.primary.play-main:hover { background: var(--accent-bright); color: #fff; }
+.charts-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 @media (max-width: 860px) {
   .pill-btn.primary.play-main { width: 48px; height: 48px; }
   .pill-btn.play-main .ic { width: 20px; height: 20px; }
