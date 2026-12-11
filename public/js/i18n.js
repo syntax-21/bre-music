@@ -52,7 +52,7 @@ const LANGUAGES = [
   { code: 'sw', name: 'Kiswahili', en: 'Swahili' },
 ];
 const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
-const I18N_VERSION = 8;
+const I18N_VERSION = 9;
 const I18N_PRESET_CODES = new Set(['en', 'id', 'ms', 'ja', 'ko', 'zh-CN', 'es', 'ar']);
 
 const I18N_BASE = {
@@ -374,11 +374,11 @@ const I18N_BASE = {
   data_saver_sub: "Lower stream quality & pause animations to save mobile data",
   hq_wifi_only: "Max quality on Wi-Fi only",
   hq_wifi_only_sub: "Automatically drop to adaptive audio on cellular data",
-  device_sync: "Device Sync (6-Digit Code)",
+  device_sync: "Device Sync",
   device_sync_sub: "Transfer playlists, favorites, podcast progress & settings without an account",
   sync_send: "Send to another device",
   sync_receive: "Receive from code",
-  listening_room: "Listening Room",
+  listening_room: "Listen Together",
   listening_room_sub: "Listen together in real time with friends via room code",
   room_create: "Create Room",
   room_join: "Join Room",
@@ -400,14 +400,14 @@ const I18N_BASE = {
   whats_new: "What's New",
   backend_status: "Server status",
   set_appearance: "Appearance & Personalization",
-  set_theme_sub: "Choose Dark, AMOLED Pure Black (saves OLED battery), or Light",
+  set_theme_sub: "Choose Dark or Light appearance",
   set_accent_sub: "Button & highlight color, including Dynamic mode matching song cover",
   set_region_sub: "Changes Charts and Home recommendations by country",
   set_playback_audio: "Playback & Audio",
   set_eq_sub: "5-Band Custom EQ, Bass Boost, 3D Virtualizer & Speaker/Headset profiles",
   set_sb_sub: "Automatically skip non-music intros and outros",
   manage: "Manage",
-  set_sync_social: "Sync & Social (No Account)",
+  set_sync_social: "Sync & Social Without Account",
   set_local_storage: "Local Storage",
   calculating: "Calculating…",
   set_backup_title: "Backup & Restore",
