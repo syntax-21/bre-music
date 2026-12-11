@@ -25,8 +25,10 @@
 <script>
 try {
   var t = JSON.parse(localStorage.getItem('smw_theme') || '"dark"');
-  var th = t === 'light' ? 'light' : 'dark';
+  var th = (t === 'light' || t === 'amoled') ? t : 'dark';
   document.documentElement.setAttribute('data-theme', th);
+  var ac = JSON.parse(localStorage.getItem('smw_accent') || '"green"');
+  if (ac && typeof ac === 'string') document.documentElement.setAttribute('data-accent', ac);
   var mc = document.querySelector('meta[name="theme-color"]');
   if (mc) mc.setAttribute('content', th === 'light' ? '#ebebeb' : '#000000');
 } catch (e) {}
@@ -87,6 +89,13 @@ try {
   <symbol id="i-eq" viewBox="0 0 24 24"><path d="M7 3h2v10H7V3zm0 14h2v4H7v-4zm-2-2h6v2H5v-2zm6-12h2v4h-2V3zm0 8h2v10h-2V11zm-2-2h6v2H9V9zm6-6h2v12h-2V3zm0 16h2v2h-2v-2zm-2-2h6v2h-6v-2z"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM5 5h14v9.2l-3.6-3.6a1 1 0 0 0-1.4 0L10.5 14l-2.1-2.1a1 1 0 0 0-1.4 0L5 14V5zm4 3.5A1.5 1.5 0 1 1 7.5 7 1.5 1.5 0 0 1 9 8.5z"/></symbol>
   <symbol id="i-car" viewBox="0 0 24 24"><path d="M18.9 6c-.2-.6-.8-1-1.4-1H6.5c-.6 0-1.2.4-1.4 1L3 12v8a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-1h12v1a1 1 0 0 0 1 1h1a1 1 0 0 0 1-1v-8l-2.1-6zM6.8 6.5h10.4l1.1 3.5H5.7l1.1-3.5zM7.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm9 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3z"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.6-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54a.49.49 0 0 0-.49-.42h-3.84a.49.49 0 0 0-.49.42l-.36 2.54c-.58.23-1.13.54-1.63.94l-2.39-.96a.5.5 0 0 0-.6.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .6.22l2.39-.96c.5.4 1.05.71 1.63.94l.36 2.54c.04.24.25.42.49.42h3.84c.24 0 .45-.18.49-.42l.36-2.54c.58-.23 1.13-.54 1.63-.94l2.39.96a.5.5 0 0 0 .6-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2z"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 11a3 3 0 1 0-2.99-3A3 3 0 0 0 16 11zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5C15 14.17 10.33 13 8 13zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm10 0h2v2h-2v-2zm2-2h2v2h-2v-2zm2 2h2v4h-2v-4zm-4 4h4v2h-4v-2zm-2-2h2v2h-2v-2zm4-4h2v2h-2v-2z"/></symbol>
+  <symbol id="i-block" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 0 1-6.32-12.9l11.22 11.22A7.96 7.96 0 0 1 12 20zm6.32-3.1L7.1 5.68A8 8 0 0 1 18.32 16.9z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M2.3 3.7 1 5l2.7 2.7A16.9 16.9 0 0 0 1 10l2 2a13.9 13.9 0 0 1 2.9-2.2l2.2 2.2A10.9 10.9 0 0 0 5 14l2 2a7.9 7.9 0 0 1 3.3-1.9l2.4 2.4a3.9 3.9 0 0 0-2.7 1.5l2 2 2-2a3.9 3.9 0 0 0-.3-.3l5.6 5.6 1.3-1.3L2.3 3.7zM12 6c3.8 0 7.3 1.4 10 3.7l2-2A17 17 0 0 0 8.8 4.4l2.1 2.1c.4-.3.7-.5 1.1-.5zm0 4c2.5 0 4.8.9 6.6 2.4l2-2A13 13 0 0 0 13.4 8l2 2H12z"/></symbol>
 </svg>
 
 <div id="app">
@@ -141,10 +150,26 @@ try {
         <button id="tb-vol-btn" class="tb-btn hidden" title="Volume" data-i18n-title="volume">
           <svg class="ic vol-ic"><use href="#i-volume"/></svg>
         </button>
+        <button id="tb-room-btn" class="tb-btn hidden" title="Listening Room" data-i18n-title="listening_room">
+          <svg class="ic"><use href="#i-users"/></svg>
+        </button>
+        <button id="tb-settings-btn" class="tb-btn" title="Settings" data-i18n-title="settings">
+          <svg class="ic"><use href="#i-settings"/></svg>
+        </button>
         <button id="theme-toggle" class="tb-btn" title="Toggle theme" data-i18n-title="toggle_theme">
           <svg class="ic" id="theme-ic"><use href="#i-sun"/></svg>
         </button>
       </div>
+    </div>
+    <div id="offline-banner" class="offline-banner hidden" role="status">
+      <svg class="ic"><use href="#i-wifi-off"/></svg>
+      <span data-i18n="offline_banner">You are offline — play saved local audio</span>
+      <button type="button" id="offline-go-btn" class="pill-btn primary" data-i18n="open_offline">Open Offline</button>
+    </div>
+    <div id="room-banner" class="room-banner hidden" role="status">
+      <svg class="ic"><use href="#i-users"/></svg>
+      <span id="room-banner-text">Room</span>
+      <button type="button" id="room-banner-open" class="pill-btn" data-i18n="open">Open</button>
     </div>
     <div id="ptr-indicator" aria-hidden="true"><span>↻</span></div>
     <div id="view"></div>
@@ -195,8 +220,11 @@ try {
       <div class="np-handle" aria-hidden="true"></div>
       <div class="np-topbar">
         <button id="np-close" class="icon-btn" title="Minimize"><svg class="ic"><use href="#i-chev-down"/></svg></button>
-        <span class="np-caption" data-i18n="now_playing">Now Playing</span>
-        <button id="np-sleep" class="icon-btn" title="Sleep timer" data-i18n-title="sleep_timer"><svg class="ic"><use href="#i-clock"/></svg></button>
+        <div class="np-mode-switch">
+          <span class="np-caption" data-i18n="now_playing">Now Playing</span>
+          <button type="button" id="np-video-btn" class="np-video-pill hidden" title="Video / MV"><svg class="ic"><use href="#i-video"/></svg><span data-i18n="video_mode">Video</span></button>
+        </div>
+        <button id="np-sleep" class="icon-btn np-sleep-btn" title="Sleep timer" data-i18n-title="sleep_timer"><svg class="ic"><use href="#i-clock"/></svg><span id="np-sleep-badge" class="np-sleep-badge hidden"></span></button>
       </div>
       <div class="np-tabs">
         <button data-nptab="player" class="np-tab active"><svg class="ic"><use href="#i-note"/></svg><span data-i18n="tab_song">Song</span></button>
@@ -252,6 +280,8 @@ try {
               <button type="button" id="lrc-off-val" class="lrc-off-val" title="Reset offset">0.0s</button>
               <button type="button" id="lrc-off-plus" class="lrc-off-btn" aria-label="Later">+0.5s</button>
             </div>
+            <button type="button" id="lyrics-lrc-btn" class="lyrics-karaoke hidden" title="Import .LRC" data-i18n-title="import_lrc"><svg class="ic"><use href="#i-upload"/></svg></button>
+            <button type="button" id="lyrics-roman-btn" class="lyrics-trans-btn" title="Romanize lyrics" data-i18n-title="romanize_lyrics"><span>Aa</span></button>
             <button type="button" id="lyrics-search-btn" class="lyrics-karaoke" title="Search / change lyrics" data-i18n-title="search_lyrics_manual"><svg class="ic"><use href="#i-search"/></svg></button>
             <button type="button" id="lyrics-card-btn" class="lyrics-karaoke" title="Share Lyrics Card" data-i18n-title="share_lyrics_card"><svg class="ic"><use href="#i-image"/></svg></button>
             <button type="button" id="lyrics-trans-btn" class="lyrics-trans-btn" title="Translate" data-i18n-title="choose_lyrics_lang">
@@ -333,10 +363,12 @@ try {
 <script src="js/lyrics.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/router.js"></script>
+<script src="js/features.js"></script>
 <script src="js/views/home.js"></script>
 <script src="js/views/search.js"></script>
 <script src="js/views/library.js"></script>
 <script src="js/views/import-backup.js"></script>
+<script src="js/views/settings.js"></script>
 <script src="js/modals.js"></script>
 <script src="js/widgets.js"></script>
 <script src="app.js"></script>

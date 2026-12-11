@@ -7,13 +7,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.view.View
 import android.widget.RemoteViews
 
 class BreMusicWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
-            val views = buildViews(context, lastTitle, lastArtist, lastArtwork, lastPlaying)
+            val views = buildViews(context, lastTitle, lastArtist, lastArtwork, lastPlaying, lastLiked, lastLyric)
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
     }
@@ -23,18 +24,30 @@ class BreMusicWidgetProvider : AppWidgetProvider() {
         @Volatile private var lastArtist: String = ""
         @Volatile private var lastArtwork: Bitmap? = null
         @Volatile private var lastPlaying: Boolean = false
+        @Volatile private var lastLiked: Boolean = false
+        @Volatile private var lastLyric: String = ""
 
-        fun updateAll(context: Context, title: String, artist: String, artwork: Bitmap?, isPlaying: Boolean) {
+        fun updateAll(
+            context: Context,
+            title: String,
+            artist: String,
+            artwork: Bitmap?,
+            isPlaying: Boolean,
+            liked: Boolean = lastLiked,
+            lyricLine: String = lastLyric
+        ) {
             lastTitle = title
             lastArtist = artist
             lastArtwork = artwork
             lastPlaying = isPlaying
+            lastLiked = liked
+            lastLyric = lyricLine
 
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(ComponentName(context, BreMusicWidgetProvider::class.java))
             if (ids.isEmpty()) return
 
-            val views = buildViews(context, title, artist, artwork, isPlaying)
+            val views = buildViews(context, title, artist, artwork, isPlaying, liked, lyricLine)
             for (id in ids) {
                 manager.updateAppWidget(id, views)
             }
@@ -45,7 +58,9 @@ class BreMusicWidgetProvider : AppWidgetProvider() {
             title: String,
             artist: String,
             artwork: Bitmap?,
-            isPlaying: Boolean
+            isPlaying: Boolean,
+            liked: Boolean,
+            lyricLine: String
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_music)
             views.setTextViewText(R.id.widgetTitle, title.ifBlank { context.getString(R.string.app_name) })
@@ -59,6 +74,17 @@ class BreMusicWidgetProvider : AppWidgetProvider() {
                 R.id.widgetPlayPause,
                 if (isPlaying) R.drawable.ic_notif_pause else R.drawable.ic_notif_play
             )
+            views.setImageViewResource(
+                R.id.widgetLike,
+                if (liked) R.drawable.ic_notif_heart_filled else R.drawable.ic_notif_heart
+            )
+            val cleanLyric = lyricLine.trim()
+            if (cleanLyric.isNotEmpty()) {
+                views.setTextViewText(R.id.widgetLyric, cleanLyric)
+                views.setViewVisibility(R.id.widgetLyric, View.VISIBLE)
+            } else {
+                views.setViewVisibility(R.id.widgetLyric, View.GONE)
+            }
 
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -68,7 +94,9 @@ class BreMusicWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widgetArt, openPending)
             views.setOnClickPendingIntent(R.id.widgetMeta, openPending)
+            views.setOnClickPendingIntent(R.id.widgetLyric, openPending)
 
+            views.setOnClickPendingIntent(R.id.widgetLike, serviceIntent(context, MusicPlaybackService.ACTION_LIKE, 204))
             views.setOnClickPendingIntent(R.id.widgetPrev, serviceIntent(context, MusicPlaybackService.ACTION_PREV, 201))
             views.setOnClickPendingIntent(R.id.widgetPlayPause, serviceIntent(context, MusicPlaybackService.ACTION_PLAY_PAUSE, 202))
             views.setOnClickPendingIntent(R.id.widgetNext, serviceIntent(context, MusicPlaybackService.ACTION_NEXT, 203))

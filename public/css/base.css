@@ -36,6 +36,25 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: dark;
 }
+html[data-theme="amoled"] {
+  --bg: #000000;
+  --main-bg: #000000;
+  --card: #0b0b0b;
+  --card-hover: #141414;
+  --elevated: #121212;
+  --border: #1d1d1d;
+  --glass: rgba(0, 0, 0, 0.72);
+  color-scheme: dark;
+}
+html[data-accent="blue"] { --accent: #1d8cf8; --accent-bright: #3da5ff; --eq: #3da5ff; }
+html[data-accent="purple"] { --accent: #8b5cf6; --accent-bright: #a78bfa; --eq: #a78bfa; }
+html[data-accent="rose"] { --accent: #e11d48; --accent-bright: #fb7185; --eq: #fb7185; }
+html[data-accent="amber"] { --accent: #d97706; --accent-bright: #fbbf24; --eq: #fbbf24; }
+html[data-accent="dynamic"] {
+  --accent: rgb(var(--dynamic-accent, 29, 185, 84));
+  --accent-bright: rgb(var(--dynamic-accent-bright, 30, 215, 96));
+  --eq: var(--accent-bright);
+}
 html[data-theme="light"] {
   --bg: #ebebeb;
   --main-bg: #ffffff;

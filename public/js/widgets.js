@@ -734,8 +734,11 @@ function closeDrivingMode() {
   }
 }
 
-/* ---- Audio Visualizer (Real-time FFT for Offline + Cover-accent Harmonic Wave for Stream) ---- */
+/* ---- Audio Visualizer + Web Audio 5-Band EQ for Offline Tracks ---- */
 let _audioCtx = null, _analyser = null, _analyserData = null, _vizRaf = 0;
+let _webEqFilters = [], _webBassFilter = null;
+const WEB_EQ_FREQS = [60, 230, 910, 3600, 14000];
+
 function ensureOfflineAnalyser() {
   const a = localAudio();
   if (!a || _analyser) return;
@@ -744,11 +747,44 @@ function ensureOfflineAnalyser() {
     if (!AC) return;
     _audioCtx = new AC();
     const src = _audioCtx.createMediaElementSource(a);
+    _webBassFilter = _audioCtx.createBiquadFilter();
+    _webBassFilter.type = 'lowshelf';
+    _webBassFilter.frequency.value = 95;
+    _webBassFilter.gain.value = 0;
+    _webEqFilters = WEB_EQ_FREQS.map((freq, idx) => {
+      const f = _audioCtx.createBiquadFilter();
+      f.type = idx === 0 ? 'lowshelf' : (idx === WEB_EQ_FREQS.length - 1 ? 'highshelf' : 'peaking');
+      f.frequency.value = freq;
+      f.Q.value = 1.0;
+      f.gain.value = 0;
+      return f;
+    });
     _analyser = _audioCtx.createAnalyser();
     _analyser.fftSize = 64;
     _analyserData = new Uint8Array(_analyser.frequencyBinCount);
-    src.connect(_analyser);
+    let node = src;
+    node.connect(_webBassFilter);
+    node = _webBassFilter;
+    for (const f of _webEqFilters) {
+      node.connect(f);
+      node = f;
+    }
+    node.connect(_analyser);
     _analyser.connect(_audioCtx.destination);
+    if (typeof applyWebAudioEq === 'function') applyWebAudioEq();
+  } catch {}
+}
+function applyWebAudioEq(bands, bassPct) {
+  if (!_webEqFilters.length) return;
+  try {
+    const arr = Array.isArray(bands) && bands.length === 5 ? bands : [0, 0, 0, 0, 0];
+    for (let i = 0; i < 5; i++) {
+      _webEqFilters[i].gain.value = Math.max(-12, Math.min(12, Number(arr[i]) || 0));
+    }
+    if (_webBassFilter) {
+      const b = Math.max(0, Math.min(100, Number(bassPct) || 0));
+      _webBassFilter.gain.value = (b / 100) * 10;
+    }
   } catch {}
 }
 function toggleVisualizer() {
@@ -759,7 +795,7 @@ function toggleVisualizer() {
 }
 function syncVisualizerState() {
   const cv = $('#np-viz');
-  const on = store.get('viz', true) !== false;
+  const on = store.get('viz', true) !== false && !Player.dataSaver;
   if (cv) cv.classList.toggle('hidden', !on);
   if (on) startVisualizerLoop();
   else if (_vizRaf) { cancelAnimationFrame(_vizRaf); _vizRaf = 0; }

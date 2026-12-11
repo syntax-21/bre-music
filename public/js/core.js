@@ -14,14 +14,56 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const icon = (id, cls = 'ic') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
 
+const REGIONS = [
+  { code: 'ID', name: 'Indonesia' },
+  { code: 'ZZ', name: 'Global' },
+  { code: 'US', name: 'United States' },
+  { code: 'JP', name: 'Japan (日本)' },
+  { code: 'KR', name: 'South Korea (한국)' },
+  { code: 'MY', name: 'Malaysia' },
+  { code: 'SG', name: 'Singapore' },
+  { code: 'GB', name: 'United Kingdom' },
+  { code: 'AU', name: 'Australia' },
+  { code: 'DE', name: 'Germany' },
+  { code: 'FR', name: 'France' },
+  { code: 'BR', name: 'Brazil' },
+  { code: 'IN', name: 'India' },
+  { code: 'TH', name: 'Thailand' },
+  { code: 'VN', name: 'Vietnam' },
+  { code: 'PH', name: 'Philippines' },
+  { code: 'TW', name: 'Taiwan' },
+  { code: 'SA', name: 'Saudi Arabia' },
+];
+function currentRegion() {
+  const r = String(store.get('region', 'ID') || 'ID').toUpperCase();
+  return REGIONS.some((x) => x.code === r) ? r : 'ID';
+}
+function setRegion(code) {
+  const c = String(code || 'ID').toUpperCase();
+  const valid = REGIONS.some((x) => x.code === c) ? c : 'ID';
+  store.set('region', valid);
+  return valid;
+}
+
 const api = async (path) => {
   let url = path;
-  if (/^\/api\/(home|charts|moods|search|suggest|browse|related|next|podcasts)(\?|$)/.test(url) && !/[?&]hl=/.test(url)) {
-    const hl = typeof currentLang === 'function' ? currentLang() : 'id';
-    url += (url.includes('?') ? '&' : '?') + 'hl=' + encodeURIComponent(hl);
+  if (/^\/api\/(home|charts|moods|search|suggest|browse|related|next|podcasts)(\?|$)/.test(url)) {
+    if (!/[?&]hl=/.test(url)) {
+      const hl = typeof currentLang === 'function' ? currentLang() : 'id';
+      url += (url.includes('?') ? '&' : '?') + 'hl=' + encodeURIComponent(hl);
+    }
+    if (!/[?&]gl=/.test(url)) {
+      url += '&gl=' + encodeURIComponent(currentRegion());
+    }
   }
   const r = await fetch(url);
-  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  if (!r.ok) {
+    let errMsg = `${path} -> ${r.status}`;
+    try { const j = await r.json(); if (j && j.error) errMsg = j.error; } catch {}
+    const err = new Error(errMsg);
+    err.status = r.status;
+    throw err;
+  }
   return r.json();
 };
 
@@ -53,7 +95,30 @@ function applyTint(key) {
   if (main) main.style.setProperty('--tint', hueFrom(key));
 }
 function currentTheme() {
-  return document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'light' || attr === 'amoled') return attr;
+  return 'dark';
+}
+const ACCENT_PRESETS = ['green', 'blue', 'purple', 'rose', 'amber', 'dynamic'];
+function currentAccent() {
+  const a = String(store.get('accent', 'green') || 'green');
+  return ACCENT_PRESETS.includes(a) ? a : 'green';
+}
+function applyAccent(name = currentAccent()) {
+  const a = ACCENT_PRESETS.includes(name) ? name : 'green';
+  document.documentElement.setAttribute('data-accent', a);
+  store.set('accent', a);
+  if (a === 'dynamic' && typeof _lastPlayerAccentRgb !== 'undefined' && _lastPlayerAccentRgb) {
+    applyDynamicAccentFromRgb(_lastPlayerAccentRgb);
+  }
+}
+function applyDynamicAccentFromRgb(rgb) {
+  if (!Array.isArray(rgb) || rgb.length < 3) return;
+  const root = document.documentElement;
+  // Brighten slightly for legible buttons & indicators on dark backgrounds
+  const br = rgb.map((v) => Math.min(255, Math.max(60, Math.round(v * 1.25 + 24))));
+  root.style.setProperty('--dynamic-accent', `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
+  root.style.setProperty('--dynamic-accent-bright', `${br[0]}, ${br[1]}, ${br[2]}`);
 }
 function coverPlaceholder() {
   return currentTheme() === 'light' ? COVER_PH_LIGHT : COVER_PH_DARK;
@@ -79,15 +144,30 @@ function updateThemeIcon() {
     if (img && (img.src === COVER_PH_DARK || img.src === COVER_PH_LIGHT)) img.src = ph;
   }
 }
-function toggleTheme() {
-  const next = currentTheme() === 'light' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', next);
-  store.set('theme', next);
+function setTheme(next) {
+  const valid = (next === 'light' || next === 'amoled') ? next : 'dark';
+  document.documentElement.setAttribute('data-theme', valid);
+  store.set('theme', valid);
   updateThemeIcon();
 }
+function toggleTheme() {
+  const cur = currentTheme();
+  const next = cur === 'dark' ? 'amoled' : cur === 'amoled' ? 'light' : 'dark';
+  setTheme(next);
+  const lbl = next === 'amoled' ? t('theme_amoled') : next === 'light' ? t('theme_light') : t('theme_dark');
+  toast(lbl);
+}
+function updateOfflineBanner() {
+  const b = $('#offline-banner');
+  if (!b) return;
+  b.classList.toggle('hidden', navigator.onLine !== false);
+}
+window.addEventListener('offline', updateOfflineBanner);
+window.addEventListener('online', updateOfflineBanner);
 function openNowPlaying() {
   $('#nowplaying').classList.remove('hidden');
   document.body.classList.add('np-open');
+  if (typeof syncVideoOverlay === 'function') setTimeout(syncVideoOverlay, 60);
 }
 function closeNowPlaying() {
   Player.pending = null;
@@ -95,6 +175,7 @@ function closeNowPlaying() {
   document.body.classList.remove('np-open');
   // remember the user dismissed the desktop side panel, so it won't auto-reopen
   Player._npDismissed = true;
+  if (typeof syncVideoOverlay === 'function') syncVideoOverlay();
   renderNowPlaying();
   renderPlayButtons();
   updateLikeButtons();

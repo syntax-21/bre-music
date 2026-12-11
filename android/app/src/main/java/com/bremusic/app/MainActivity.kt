@@ -10,10 +10,16 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
@@ -41,6 +47,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
+import java.util.concurrent.Executors
 
 class MainActivity : AppCompatActivity() {
 
@@ -58,6 +65,31 @@ class MainActivity : AppCompatActivity() {
 
     private val audioEffects = AudioEffectsController()
     private lateinit var appUpdater: AppUpdater
+    private val ioExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var webPageLoaded = false
+    private var triedOfflineCacheFallback = false
+    private var pendingExternalUrl: String? = null
+    private var pendingShortcutHash: String? = null
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+            notifyAudioOutputChanged()
+        }
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+            notifyAudioOutputChanged()
+        }
+    }
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            runLocalAudioScanAsync()
+        } else if (::webView.isInitialized && isTrustedOrigin()) {
+            webView.evaluateJavascript("window.__breLocalAudioList && window.__breLocalAudioList('[]');", null)
+        }
+    }
 
     private val allowedHost: String by lazy {
         Uri.parse(BuildConfig.BASE_URL).host.orEmpty().lowercase()
@@ -160,10 +192,110 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isNetworkAvailable(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        } catch (_: Exception) {
+            true
+        }
+    }
+
+    private fun isWifiConnected(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun notifyAudioOutputChanged() {
+        if (!::webView.isInitialized || !webPageLoaded || !isTrustedOrigin()) return
+        val ext = audioEffects.isExternalAudioConnected(this)
+        mainHandler.post {
+            if (::webView.isInitialized && isTrustedOrigin()) {
+                webView.evaluateJavascript("window.__breAudioOutputChange && window.__breAudioOutputChange($ext);", null)
+            }
+        }
+    }
+
+    private fun extractAllowedShareUrl(raw: String?): String? {
+        val txt = raw.orEmpty().trim()
+        if (txt.isEmpty()) return null
+        val match = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE).find(txt)?.value ?: return null
+        val cleaned = match.trimEnd('.', ',', ')', ']', '"', '\'')
+        val host = Uri.parse(cleaned).host.orEmpty().lowercase()
+        val ok = isHostAllowed(host, allowedHost) ||
+            isHostAllowed(host, "spotify.com") ||
+            isHostAllowed(host, "youtube.com") ||
+            isHostAllowed(host, "youtu.be")
+        return if (ok) cleaned else null
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        handleUpdateIntent(intent)
+        val scHash = intent.getStringExtra("extra_shortcut_hash")?.trim().orEmpty()
+        if (scHash.startsWith("#/")) {
+            intent.removeExtra("extra_shortcut_hash")
+            pendingShortcutHash = scHash
+            flushPendingIntentActions()
+            return
+        }
+        when (intent.action) {
+            Intent.ACTION_SEND -> {
+                val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+                val safeUrl = extractAllowedShareUrl(shared)
+                if (safeUrl != null) {
+                    pendingExternalUrl = safeUrl
+                    flushPendingIntentActions()
+                }
+            }
+            Intent.ACTION_VIEW -> {
+                val safeUrl = extractAllowedShareUrl(intent.dataString)
+                if (safeUrl != null) {
+                    pendingExternalUrl = safeUrl
+                    flushPendingIntentActions()
+                }
+            }
+        }
+    }
+
+    private fun flushPendingIntentActions() {
+        if (!::webView.isInitialized || !webPageLoaded || !isTrustedOrigin()) return
+        pendingShortcutHash?.let { hash ->
+            pendingShortcutHash = null
+            webView.evaluateJavascript("window.__breShortcut && window.__breShortcut(${JSONObject.quote(hash)});", null)
+        }
+        pendingExternalUrl?.let { url ->
+            pendingExternalUrl = null
+            webView.evaluateJavascript("window.__breExternalLink && window.__breExternalLink(${JSONObject.quote(url)});", null)
+        }
+    }
+
+    private fun runLocalAudioScanAsync() {
+        ioExecutor.execute {
+            val json = LocalAudioScanner.scanJson(this@MainActivity)
+            mainHandler.post {
+                if (::webView.isInitialized && isTrustedOrigin()) {
+                    webView.evaluateJavascript(
+                        "window.__breLocalAudioList && window.__breLocalAudioList(${JSONObject.quote(json)});",
+                        null
+                    )
+                }
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleUpdateIntent(intent)
+        handleIncomingIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -188,19 +320,24 @@ class MainActivity : AppCompatActivity() {
         registerServiceReceiver()
         registerScreenReceiver()
         audioEffects.init()
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            am?.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
+        } catch (_: Exception) {}
         setupWebView()
         setupBackNavigation()
         requestNotificationPermissionIfNeeded()
         UpdateNotifier.schedule(this)
-        if (intent?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false) == true) {
-            handleUpdateIntent(intent)
-        } else {
+        handleIncomingIntent(intent)
+        if (intent?.getBooleanExtra(UpdateNotifier.EXTRA_OPEN_UPDATE, false) != true) {
             appUpdater.checkForUpdates(manual = false)
         }
         DeviceRegistrar.registerAsync(this)
 
         retryButton.setOnClickListener {
             offlineView.visibility = View.GONE
+            triedOfflineCacheFallback = false
+            webView.settings.cacheMode = if (isNetworkAvailable()) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_CACHE_ELSE_NETWORK
             DeviceRegistrar.registerAsync(this)
             if (webView.url.isNullOrBlank() || webView.url == "about:blank") {
                 webView.loadUrl(BuildConfig.BASE_URL)
@@ -211,6 +348,10 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             currentMainHost = allowedHost
+            if (!isNetworkAvailable()) {
+                triedOfflineCacheFallback = true
+                webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+            }
             webView.loadUrl(BuildConfig.BASE_URL)
         } else {
             webView.restoreState(savedInstanceState)
@@ -346,9 +487,18 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 currentMainHost = Uri.parse(url.orEmpty()).host.orEmpty().lowercase()
+                webPageLoaded = true
+                if (isNetworkAvailable()) {
+                    triedOfflineCacheFallback = false
+                    webView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+                }
                 offlineView.visibility = View.GONE
                 loadingBar.visibility = View.GONE
-                if (isTrustedOrigin()) injectBlobDownloadBridge(view)
+                if (isTrustedOrigin()) {
+                    injectBlobDownloadBridge(view)
+                    flushPendingIntentActions()
+                    notifyAudioOutputChanged()
+                }
             }
 
             override fun onReceivedError(
@@ -358,6 +508,12 @@ class MainActivity : AppCompatActivity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
+                    if (!triedOfflineCacheFallback && !isNetworkAvailable()) {
+                        triedOfflineCacheFallback = true
+                        webView.settings.cacheMode = WebSettings.LOAD_CACHE_ELSE_NETWORK
+                        webView.loadUrl(BuildConfig.BASE_URL)
+                        return
+                    }
                     offlineView.visibility = View.VISIBLE
                 }
             }
@@ -614,9 +770,76 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun setEqBands(gainsCsv: String) {
+            if (!isTrustedOrigin()) return
+            runOnUiThread { audioEffects.applyCustomBands(gainsCsv) }
+        }
+
+        @JavascriptInterface
         fun setBassBoost(strength: Int) {
             if (!isTrustedOrigin()) return
             runOnUiThread { audioEffects.setBassBoost(strength) }
+        }
+
+        @JavascriptInterface
+        fun setVirtualizer(strength: Int) {
+            if (!isTrustedOrigin()) return
+            runOnUiThread { audioEffects.setVirtualizer(strength) }
+        }
+
+        @JavascriptInterface
+        fun setLoudness(gainPercent: Int) {
+            if (!isTrustedOrigin()) return
+            runOnUiThread { audioEffects.setLoudness(gainPercent) }
+        }
+
+        @JavascriptInterface
+        fun isWifiConnected(): Boolean = if (isTrustedOrigin()) this@MainActivity.isWifiConnected() else false
+
+        @JavascriptInterface
+        fun isExternalAudioConnected(): Boolean = if (isTrustedOrigin()) audioEffects.isExternalAudioConnected(this@MainActivity) else false
+
+        @JavascriptInterface
+        fun updateWidgetExtra(liked: Boolean, lyricLine: String) {
+            if (!isTrustedOrigin()) return
+            runOnUiThread {
+                MusicPlaybackService.updateWidgetExtra(this@MainActivity, liked, lyricLine)
+            }
+        }
+
+        @JavascriptInterface
+        fun scanLocalAudio() {
+            if (!isTrustedOrigin()) return
+            runOnUiThread {
+                val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Manifest.permission.READ_MEDIA_AUDIO
+                } else {
+                    Manifest.permission.READ_EXTERNAL_STORAGE
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, perm) == PackageManager.PERMISSION_GRANTED) {
+                    runLocalAudioScanAsync()
+                } else {
+                    audioPermissionLauncher.launch(perm)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun importLocalAudioById(mediaId: Long) {
+            if (!isTrustedOrigin()) return
+            ioExecutor.execute {
+                val pair = LocalAudioScanner.readAudioBase64(this@MainActivity, mediaId)
+                mainHandler.post {
+                    if (::webView.isInitialized && isTrustedOrigin()) {
+                        val mJson = JSONObject.quote(pair?.first ?: "{}")
+                        val b64 = JSONObject.quote(pair?.second ?: "")
+                        webView.evaluateJavascript(
+                            "window.__breLocalAudioImported && window.__breLocalAudioImported($mJson, $b64);",
+                            null
+                        )
+                    }
+                }
+            }
         }
 
         @JavascriptInterface
@@ -678,6 +901,11 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         try { unregisterReceiver(serviceReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            am?.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: Exception) {}
+        ioExecutor.shutdownNow()
         audioEffects.release()
         if (isFinishing) {
             MusicPlaybackService.stop(this)

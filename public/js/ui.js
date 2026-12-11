@@ -42,6 +42,7 @@ function updateLikeButtons() {
   $('#np-like').classList.toggle('liked', !!npLiked);
   syncDrivingMode();
   renderSidebarLibrary();
+  if (typeof syncWidgetExtra === 'function') syncWidgetExtra();
 }
 function renderSideQueue() {
   const el = $('#side-queue');
@@ -135,7 +136,8 @@ function renderQueue() {
     html += `<div class="q-note">${esc(Player.autoplay ? t('queue_note_autoplay_on') : t('queue_note_autoplay_off'))}</div>`;
   }
   if (now) {
-    html += `<div class="q-head">${esc(t('now_playing'))}</div>${trackRowHTML({ ...now, qi: Player.index }, true)}`;
+    const onlineCount = Player.queue.filter((x) => x && x.videoId && !x._offlineId).length;
+    html += `<div class="q-head q-head-row"><span>${esc(t('now_playing'))}</span>${onlineCount ? `<button type="button" class="q-clear" id="q-save-pl">${esc(t('save_queue_playlist'))}</button>` : ''}</div>${trackRowHTML({ ...now, qi: Player.index }, true)}`;
   }
   if (user.length) {
     html += `<div class="q-head q-head-row"><span>${esc(t('your_queue'))} · ${user.length}</span><button type="button" class="q-clear" id="q-clear">${esc(t('clear'))}</button></div>`;
@@ -182,6 +184,15 @@ function renderQueue() {
   $$('.btn-qrm', el).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); removeQueued(Number(b.dataset.qi)); }));
   $$('.btn-qup', el).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); moveQueued(Number(b.dataset.qi), -1); }));
   $$('.btn-qdn', el).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); moveQueued(Number(b.dataset.qi), 1); }));
+  const saveQBtn = $('#q-save-pl', el);
+  if (saveQBtn) saveQBtn.addEventListener('click', () => {
+    const label = Player.context ? `${Player.context} (Queue)` : `Queue ${new Date().toLocaleDateString(intlLocale())}`;
+    const pl = Library.saveQueueAsPlaylist(label, Player.queue);
+    if (pl) {
+      toast(`${t('save_to_playlist')}: ${pl.name}`);
+      renderSidebarLibrary();
+    }
+  });
   if (window.matchMedia('(min-width: 861px)').matches) {
     $$('.track.q-user', el).forEach((row) => {
       row.draggable = true;
@@ -365,11 +376,14 @@ function trackRowHTML(it, playing = false, extraBtn = '') {
     ? `<span class="t-num"><span class="t-num-n">${it.tn}</span><span class="t-num-play" aria-hidden="true">${icon('i-play')}</span></span>`
     : '';
   const cls = `track${playing ? ' playing' : ''}${it.qRadio ? ' q-radio' : ''}${it.qn ? ' q-user' : ''}${it.plId ? ' pl-track' : ''}`;
+  const doneBadge = it.podcast && Library.isPodDone(it.videoId)
+    ? `<span class="pod-done-badge">${esc(t('podcast_played'))}</span>`
+    : '';
   return `<div class="${cls}"${qi}${pl} data-item='${esc(JSON.stringify(it))}'>
     <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
     ${tn}${qn}
     ${coverHTML(it.thumbnail, 'track')}
-    <div class="tmeta"><div class="tt">${esc(displayTitle(it.title))}</div><div class="ts">${esc(it.podcast && it.subtitle ? it.subtitle : (it.artist || it.subtitle || ''))}</div></div>
+    <div class="tmeta"><div class="tt">${esc(displayTitle(it.title))}${doneBadge}</div><div class="ts">${esc(it.podcast && it.subtitle ? it.subtitle : (it.artist || it.subtitle || ''))}</div></div>
     <span class="tdur">${it.duration ? esc(it.duration) : ''}</span>
     <button class="tbtn btn-fav" title="${esc(t('favorite'))}">${icon(Library.isFav(it.videoId) ? 'i-heart-f' : 'i-heart-o')}</button>
     <button class="tbtn btn-queue" title="${esc(t('add_queue'))}">${icon('i-queue')}</button>
@@ -497,7 +511,9 @@ function bindItems(root, ctx) {
       try { openItem(JSON.parse(el.dataset.item)); } catch {}
     });
   });
-  const listEl = ctx && Array.isArray(ctx.queue) && ctx.queue.length ? $('.track-list', root) : null;
+  const listEl = ctx && Array.isArray(ctx.queue) && ctx.queue.length
+    ? (root.classList && root.classList.contains('track-list') ? root : $('.track-list', root))
+    : null;
   const listRows = listEl ? $$('.track', listEl) : [];
   $$('.track', root).forEach((el) => {
     let it;
@@ -529,6 +545,7 @@ function bindItems(root, ctx) {
   });
   bindCarousels(root);
   bindEmptyCtas(root);
+  if (typeof bindTrackSwipe === 'function') bindTrackSwipe(root);
 }
 function openItem(it) {
   if (!it) return;
@@ -580,8 +597,9 @@ function openSongNowPlaying(song) {
 function switchNPTab(name) {
   $$('.np-tab').forEach((t) => t.classList.toggle('active', t.dataset.nptab === name));
   $$('.np-pane').forEach((p) => p.classList.toggle('active', p.id === 'np-' + name));
+  if (typeof syncVideoOverlay === 'function') syncVideoOverlay();
   if (name === 'related') loadRelated();
-  if (name === 'lyrics') { lastLyricIdx = -2; updateLyricsTransButton(); }
+  if (name === 'lyrics') { lastLyricIdx = -2; updateLyricsTransButton(); if (typeof updateLyricsRomanButton === 'function') updateLyricsRomanButton(); }
   if (name === 'queue') renderQueue();
 }
 
@@ -609,10 +627,17 @@ const _tintState = {
   '--player-accent': { src: '' },
   '--np-accent': { src: '' },
 };
+let _lastPlayerAccentRgb = null;
 function setAccentVar(name, rgb) {
   const root = document.documentElement;
   if (!rgb) root.style.removeProperty(name);
   else root.style.setProperty(name, `${rgb[0]}, ${rgb[1]}, ${rgb[2]}`);
+  if (name === '--player-accent' && rgb) {
+    _lastPlayerAccentRgb = rgb;
+    if (typeof currentAccent === 'function' && currentAccent() === 'dynamic' && typeof applyDynamicAccentFromRgb === 'function') {
+      applyDynamicAccentFromRgb(rgb);
+    }
+  }
 }
 function coverAccentVar(name, url) {
   const st = _tintState[name];

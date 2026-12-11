@@ -8,17 +8,26 @@ const Player = {
   index: -1,
   shuffle: false,
   repeat: 0, // 0 none, 1 all, 2 one
-  lyrics: { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' },
+  lyrics: { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null },
   lyricsLang: store.get('lyrics_tl', ''),
+  lyricsRoman: !!store.get('lyrics_rm', false),
   lyricsBrowseId: null,
   lyricsBrowseFor: null,
   relatedBrowseId: null,
   sleepTimer: null,
-  speed: 1,
+  sleepEndAt: 0,
+  sleepEndOfTrack: false,
+  sleepFadeOut: store.get('sleep_fade', true) !== false,
+  speed: Number(store.get('music_speed', 1)) || 1,
   sbSegments: [],
   sbEnabled: store.get('sb_on', true),
   autoplay: store.get('autoplay', true), // when on, a radio queue is built after the current song
   hq: store.get('yt_hq', false), // false = adaptive YouTube Music audio, true = YouTube max quality
+  dataSaver: !!store.get('data_saver', false),
+  hqWifiOnly: !!store.get('hq_wifi_only', false),
+  videoMode: false,
+  _ducked: false,
+  _sleepFaded: false,
   quality: 'default',
   muted: store.get('muted', false),
   preMuteVol: store.get('vol', 100), // volume to restore after unmute
@@ -47,10 +56,35 @@ function bestQuality() {
   const levels = Player.yt.getAvailableQualityLevels() || [];
   return QUALITY_RANK.find((q) => levels.includes(q)) || levels[0] || 'highres';
 }
-function suggestedQuality() { return Player.hq ? 'highres' : 'default'; }
+function isOnWifi() {
+  try {
+    if (window.BreAndroid && typeof window.BreAndroid.isWifiConnected === 'function') {
+      return !!window.BreAndroid.isWifiConnected();
+    }
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && conn.type) return conn.type === 'wifi' || conn.type === 'ethernet';
+  } catch {}
+  return true;
+}
+function shouldUseHq() {
+  if (Player.dataSaver) return false;
+  if (!Player.hq) return false;
+  if (Player.hqWifiOnly && !isOnWifi()) return false;
+  return true;
+}
+function suggestedQuality() {
+  if (Player.dataSaver) return 'small';
+  return shouldUseHq() ? 'highres' : 'default';
+}
 function applyPlaybackQuality() {
   if (!Player.yt || !Player.ready) return;
-  if (Player.hq) {
+  if (Player.dataSaver) {
+    Player.quality = 'small';
+    try { Player.yt.setSize(256, 144); } catch {}
+    try { Player.yt.setPlaybackQuality('small'); } catch {}
+    return;
+  }
+  if (shouldUseHq()) {
     const best = bestQuality();
     Player.quality = best;
     try { Player.yt.setSize(1920, 1080); } catch {}
@@ -62,6 +96,50 @@ function applyPlaybackQuality() {
     try { Player.yt.setPlaybackQuality('default'); } catch {}
   }
 }
+function syncVideoOverlay() {
+  const holder = $('#yt-holder');
+  const btn = $('#np-video-btn');
+  const artWrap = $('.np-art-wrap');
+  const np = $('#nowplaying');
+  const pane = $('#np-player');
+  const canVideo = !!(Player.current && !isOfflineSong(Player.current));
+  if (btn) {
+    btn.classList.toggle('hidden', !canVideo);
+    btn.classList.toggle('on', canVideo && Player.videoMode);
+    const sp = btn.querySelector('span');
+    if (sp) sp.textContent = Player.videoMode ? t('audio_mode') : t('video_mode');
+  }
+  const show = !!(canVideo && Player.videoMode && np && !np.classList.contains('hidden') && pane && pane.classList.contains('active') && artWrap);
+  document.body.classList.toggle('video-mode', show);
+  if (!holder) return;
+  if (show) {
+    const r = artWrap.getBoundingClientRect();
+    if (r.width > 40 && r.height > 40) {
+      holder.style.left = `${Math.round(r.left)}px`;
+      holder.style.top = `${Math.round(r.top)}px`;
+      holder.style.width = `${Math.round(r.width)}px`;
+      holder.style.height = `${Math.round(r.height)}px`;
+      holder.classList.add('video-visible');
+      return;
+    }
+  }
+  holder.classList.remove('video-visible');
+  holder.style.left = '';
+  holder.style.top = '';
+  holder.style.width = '';
+  holder.style.height = '';
+}
+function toggleVideoMode() {
+  if (!Player.current || isOfflineSong(Player.current)) {
+    toast(t('play_song_first'));
+    return;
+  }
+  Player.videoMode = !Player.videoMode;
+  syncVideoOverlay();
+  syncNpMore();
+  toast(Player.videoMode ? t('video_mode') : t('audio_mode'));
+}
+window.addEventListener('resize', () => { if (Player.videoMode) syncVideoOverlay(); });
 function updateQualityButton() {
   const btn = $('#np-quality');
   if (!btn) return;
@@ -358,6 +436,20 @@ function activeSeekTo(sec) {
   }
   if (Player.yt && Player.ready) { try { Player.yt.seekTo(tSec, true); } catch {} }
   syncAndroidPlayback(true);
+  if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
+}
+
+let _lastWidgetExtraKey = '';
+function syncWidgetExtra(lyricLine) {
+  if (!window.BreAndroid || typeof window.BreAndroid.updateWidgetExtra !== 'function') return;
+  const s = Player.current;
+  const liked = !!(s && Library.isFav(s.videoId));
+  const line = lyricLine !== undefined ? String(lyricLine || '') : String(Player._lastWidgetLyric || '');
+  Player._lastWidgetLyric = line;
+  const key = `${liked ? 1 : 0}|${line}`;
+  if (key === _lastWidgetExtraKey) return;
+  _lastWidgetExtraKey = key;
+  try { window.BreAndroid.updateWidgetExtra(liked, line.slice(0, 120)); } catch {}
 }
 
 let _lastAndroidMediaKey = '';
@@ -406,10 +498,40 @@ window.__breMediaCmd = (cmd) => {
   else if (cmd === 'toggle') togglePlay();
   else if (cmd === 'next') nextTrack(false);
   else if (cmd === 'prev') prevTrack();
-  else if (typeof cmd === 'string' && cmd.startsWith('seek:')) {
+  else if (cmd === 'like') { if (Player.current) Library.toggleFav(Player.current); }
+  else if (cmd === 'duck:on') {
+    Player._ducked = true;
+    applyVolumeUI({ syncNative: false });
+  } else if (cmd === 'duck:off') {
+    Player._ducked = false;
+    applyVolumeUI({ syncNative: false });
+  } else if (typeof cmd === 'string' && cmd.startsWith('seek:')) {
     const ms = Number(cmd.slice(5));
     if (Number.isFinite(ms) && ms >= 0) activeSeekTo(ms / 1000);
   }
+};
+window.__breExternalLink = (rawUrl) => {
+  const url = String(rawUrl || '').trim();
+  if (!url) return;
+  try {
+    const u = new URL(url);
+    if (u.hash && u.hash.startsWith('#/')) {
+      go(u.hash);
+      return;
+    }
+  } catch {}
+  if (typeof importFromLink === 'function') {
+    importFromLink(url).catch((e) => toast('Import failed: ' + (e && e.message ? e.message : 'invalid link')));
+  }
+};
+window.__breShortcut = (hash) => {
+  const h = String(hash || '').trim();
+  if (h.startsWith('#/')) go(h);
+};
+window.__breAudioOutputChange = (isExternal) => {
+  const prof = isExternal ? 'headset' : 'speaker';
+  Player._eqProfile = prof;
+  if (typeof applyEqualizer === 'function') applyEqualizer();
 };
 
 /* ================= podcast helpers ================= */
@@ -426,11 +548,21 @@ function savePodPos(vid, cur, dur) {
   if (now - (Player._podSaveAt || 0) < 4000) return;
   Player._podSaveAt = now;
   const m = store.get('podpos', {}) || {};
-  if (dur && dur - cur < 30) delete m[vid];
-  else if (cur > 5) { delete m[vid]; m[vid] = Math.floor(cur); }
+  if (dur && (dur - cur < 25 || cur / dur >= 0.95)) {
+    delete m[vid];
+    Library.markPodDone(vid, true);
+  } else if (cur > 5) {
+    delete m[vid];
+    m[vid] = Math.floor(cur);
+  }
   const keys = Object.keys(m);
   if (keys.length > 200) keys.slice(0, keys.length - 200).forEach((k) => delete m[k]);
   store.set('podpos', m);
+}
+function speedForSong(s) {
+  const key = s && s.podcast ? 'podcast_speed' : 'music_speed';
+  const v = Number(store.get(key, 1));
+  return Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : 1;
 }
 function seekBy(delta) {
   if (Player.cued || !Player.current) return;
@@ -452,6 +584,9 @@ function startCurrent() {
   syncAbLoopPill();
   const s = Player.current;
   if (!s) return;
+  Player.speed = speedForSong(s);
+  const spEl = $('#np-speed span');
+  if (spEl) spEl.textContent = Player.speed + '×';
   const loadId = ++Player.loadId;
 
   if (isOfflineSong(s)) {
@@ -501,13 +636,16 @@ function startCurrent() {
   }
 
   if (!isOfflineSong(s)) Library.pushHistory(s);
-  Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' };
+  Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null };
   Player._lyricsRetried = false;
   Player._lyricsDur = 0;
   lastLyricIdx = -1;
   syncPodcastMode();
+  syncVideoOverlay();
   syncFloatLyric('');
+  syncWidgetExtra('');
   if (typeof syncDrivingLyrics === 'function') syncDrivingLyrics(true);
+  if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
   autoOpenNowPlayingDesktop(); // desktop: reveal the side panel when playback starts
   renderNowPlaying();
   renderQueue();
@@ -569,6 +707,7 @@ async function fetchQueue(song, opts = {}) {
       const radio = d.queue
         .filter((q) => q.videoId && q.videoId !== (current && current.videoId))
         .filter((q) => !userUpcoming.some((u) => u.videoId === q.videoId))
+        .filter((q) => !Library.isBlocked(q))
         .map((q) => ({ ...normalizeSong(q), artist: q.artist, _user: false }));
       Player.queue = [current, ...userUpcoming, ...radio].filter(Boolean);
       Player.index = 0;
@@ -585,6 +724,13 @@ function nextTrack(auto) {
   if (Player.cued) {
     if (auto) return;
     togglePlay();
+    return;
+  }
+  if (auto && Player.sleepEndOfTrack) {
+    Player.sleepEndOfTrack = false;
+    clearSleepTimerState();
+    userPause();
+    toast(t('sleep_paused'));
     return;
   }
   if (Player.repeat === 2 && auto) { activeSeekTo(0); userPlay(); return; }
@@ -631,6 +777,7 @@ function userPlay() {
   }
   if (!Player.yt || !Player.ready) return;
   try { Player.yt.playVideo(); } catch {}
+  if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
 }
 function userPause() {
   Player.wantPlay = false;
@@ -639,9 +786,11 @@ function userPause() {
     if (a) { try { a.pause(); } catch {} }
     document.body.classList.add('paused');
     renderPlayButtons();
+    if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
     return;
   }
   if (Player.yt && Player.ready) { try { Player.yt.pauseVideo(); } catch {} }
+  if (typeof RoomSync !== 'undefined' && RoomSync.onHostPlaybackChange) RoomSync.onHostPlaybackChange();
 }
 function togglePlay() {
   if (!Player.current) return;
@@ -741,6 +890,36 @@ setInterval(() => {
     activeSeekTo(Player.abLoop.a);
     return;
   }
+  // Sleep timer live countdown badge & 5-second smooth fade-out
+  const sleepBadge = $('#np-sleep-badge');
+  if (Player.sleepEndAt > 0) {
+    const leftMs = Player.sleepEndAt - now;
+    if (sleepBadge) {
+      sleepBadge.classList.remove('hidden');
+      sleepBadge.textContent = leftMs > 60000 ? `${Math.ceil(leftMs / 60000)}m` : `${Math.max(1, Math.ceil(leftMs / 1000))}s`;
+    }
+    if (leftMs <= 0) {
+      clearSleepTimerState();
+      userPause();
+      applyVolumeUI({ syncNative: false });
+      toast(t('sleep_paused'));
+    } else if (Player.sleepFadeOut && leftMs <= 5000 && playing && !Player.muted) {
+      Player._sleepFaded = true;
+      const baseVol = hasNativeVolume() ? 100 : (Number(store.get('vol', 100)) || 0);
+      const effVol = Math.max(4, Math.round(baseVol * (leftMs / 5000)));
+      if (offline) {
+        const la = localAudio();
+        if (la) la.volume = effVol / 100;
+      } else if (Player.yt && Player.ready) {
+        try { Player.yt.setVolume(effVol); } catch {}
+      }
+    }
+  } else if (Player.sleepEndOfTrack) {
+    if (sleepBadge) { sleepBadge.classList.remove('hidden'); sleepBadge.textContent = '1×'; }
+  } else {
+    if (sleepBadge) sleepBadge.classList.add('hidden');
+    if (Player._sleepFaded) { Player._sleepFaded = false; applyVolumeUI({ syncNative: false }); }
+  }
   // Crossfade smooth volume ramp (respects mute, user saved volume, podcasts & A-B loop)
   const cfSec = Number(store.get('crossfade', 0)) || 0;
   const abActive = !!(Player.abLoop && Player.abLoop.a !== null && Player.abLoop.b !== null);
@@ -835,6 +1014,8 @@ const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 function cycleSpeed() {
   const i = SPEEDS.indexOf(Player.speed);
   Player.speed = SPEEDS[(i + 1) % SPEEDS.length];
+  const key = Player.current && Player.current.podcast ? 'podcast_speed' : 'music_speed';
+  store.set(key, Player.speed);
   if (Player.yt && Player.ready) Player.yt.setPlaybackRate(Player.speed);
   const la = localAudio();
   if (la) la.playbackRate = Player.speed;
@@ -842,6 +1023,16 @@ function cycleSpeed() {
   syncAndroidPlayback(true);
   persistQueue();
   toast(`${t('speed')}: ${Player.speed}×`);
+}
+function clearSleepTimerState() {
+  clearTimeout(Player.sleepTimer);
+  Player.sleepTimer = null;
+  Player.sleepEndAt = 0;
+  Player.sleepEndOfTrack = false;
+  Player._sleepFaded = false;
+  $('#np-sleep') && $('#np-sleep').classList.remove('on');
+  const b = $('#np-sleep-badge');
+  if (b) b.classList.add('hidden');
 }
 function toggleSB() {
   Player.sbEnabled = !Player.sbEnabled;
@@ -883,18 +1074,20 @@ function applyVolumeUI(opts = {}) {
   const saved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
   const vol = Player.muted ? 0 : saved;
   const nativeVol = hasNativeVolume();
+  const duckScale = Player._ducked ? 0.28 : 1;
   if (nativeVol) {
     if (opts.syncNative !== false) {
       try { window.BreAndroid.setMediaVolume(vol); } catch {}
     }
-    const swVol = vol > 0 ? 100 : 0;
+    const swVol = vol > 0 ? Math.round(100 * duckScale) : 0;
     if (Player.yt && Player.ready) { try { Player.yt.setVolume(swVol); } catch {} }
     const la = localAudio();
     if (la) la.volume = swVol / 100;
   } else {
-    if (Player.yt && Player.ready) { try { Player.yt.setVolume(vol); } catch {} }
+    const eff = Math.round(vol * duckScale);
+    if (Player.yt && Player.ready) { try { Player.yt.setVolume(eff); } catch {} }
     const la = localAudio();
-    if (la) la.volume = Math.max(0, Math.min(1, vol / 100));
+    if (la) la.volume = Math.max(0, Math.min(1, eff / 100));
   }
   const mv = $('#mini-volume'); if (mv) mv.value = vol;
   const nv = $('#np-volume'); if (nv) nv.value = vol;

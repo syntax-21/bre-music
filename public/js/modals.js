@@ -30,6 +30,8 @@ function openSongMenu(song, opts = {}) {
     ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
     ${row('share', 'i-share', t('share'))}
     ${row('artist', 'i-search', t('go_to_artist'))}
+    ${typeof RoomSync !== 'undefined' && RoomSync.active && !isOfflineSong(song) ? row('roomq', 'i-users', t('add_to_room')) : ''}
+    ${!isOfflineSong(song) && !song.podcast ? `${row('block_song', 'i-block', t('dont_recommend'))}${song.artist ? row('block_artist', 'i-block', `${t('block_artist')}: ${String(song.artist).split(',')[0].trim()}`) : ''}` : ''}
     ${inUserQ ? `${row('up', 'i-chev-up', t('move_up'), isFirst)}${row('dn', 'i-chev-down', t('move_down'), isLast)}${row('rm', 'i-x', t('remove_from_queue'))}` : ''}
     ${inPl ? `${row('plup', 'i-chev-up', t('move_up'), isPlFirst)}${row('pldn', 'i-chev-down', t('move_down'), isPlLast)}${row('plrm', 'i-x', t('remove_from_playlist'))}` : ''}`;
   $$('[data-act]', body).forEach((b) => b.addEventListener('click', () => {
@@ -42,6 +44,15 @@ function openSongMenu(song, opts = {}) {
     else if (a === 'dl') downloadSong(song);
     else if (a === 'share') { shareSong(song); }
     else if (a === 'artist') { goToArtist(song); }
+    else if (a === 'roomq') { if (typeof RoomSync !== 'undefined') RoomSync.addTrack(song); }
+    else if (a === 'block_song') {
+      Library.blockSong(song);
+      toast(t('dont_recommend'));
+      if (Player.current && Player.current.videoId === song.videoId) nextTrack(false);
+    } else if (a === 'block_artist') {
+      Library.blockArtist(song.artist);
+      toast(`${t('block_artist')}: ${String(song.artist || '').split(',')[0].trim()}`);
+    }
     else if (a === 'up') moveQueued(qi, -1);
     else if (a === 'dn') moveQueued(qi, 1);
     else if (a === 'rm') removeQueued(qi);
@@ -73,27 +84,33 @@ function openNowPlayingMore() {
   const volCur = Player.muted ? 0 : volSaved;
   body.innerHTML = `
     ${row('vol', volumeIconId(volSaved, Player.muted), `${t('volume')} · ${Player.muted ? t('muted') : `${volCur}%`}`, Player.muted)}
+    ${!isOfflineSong(song) ? row('video', 'i-video', Player.videoMode ? `${t('video_mode')} · ${t('on')}` : t('video_mode'), Player.videoMode) : ''}
     ${ENABLE_MP3_DOWNLOAD ? row('dl', 'i-download', t('download')) : ''}
     ${row('share', 'i-share', t('share'))}
     ${row('eq', 'i-eq', `${t('equalizer')} · ${(store.get('eq_preset', 'flat') || 'flat').toUpperCase()}`, (store.get('eq_preset', 'flat') !== 'flat') || (Number(store.get('eq_bass', 0)) > 0))}
     ${row('cf', 'i-repeat', cf ? `${t('crossfade')} · ${cf}s` : `${t('crossfade')} · ${t('off')}`, cf > 0)}
     ${row('ab', 'i-repeat-1', abLabel, abActive)}
     ${row('drive', 'i-car', t('driving_mode'))}
+    ${row('room', 'i-users', typeof RoomSync !== 'undefined' && RoomSync.active ? `${t('listening_room')} · ${RoomSync.code}` : t('listening_room'), typeof RoomSync !== 'undefined' && RoomSync.active)}
     ${row('viz', 'i-chart', vizOn ? t('visualizer_on') : t('visualizer_off'), vizOn)}
     ${row('artist', 'i-search', t('go_to_artist'))}
     ${row('autoplay', 'i-radio', Player.autoplay ? t('autoplay_on') : t('autoplay_off'), Player.autoplay)}
     ${row('speed', 'i-clock', `${t('speed')} · ${Player.speed}×`)}
     ${row('float', 'i-pip', Player.floatOn ? t('widget_on') : t('widget'))}
-    ${row('quality', 'i-expand', Player.hq ? `${t('quality')} · ${t('quality_max')}` : `${t('quality')} · ${t('quality_ytm')}`)}
+    ${row('quality', 'i-expand', Player.dataSaver ? `${t('quality')} · ${t('data_saver')}` : (Player.hq ? `${t('quality')} · ${t('quality_max')}` : `${t('quality')} · ${t('quality_ytm')}`))}
     ${row('sb', 'i-next', Player.sbEnabled ? t('sponsorblock_on') : t('sponsorblock'))}
+    ${row('settings', 'i-settings', t('settings'))}
     ${(window.BreAndroid && typeof window.BreAndroid.checkForUpdate === 'function') ? row('update', 'i-repeat', t('update_app')) : ''}`;
   $$('[data-npact]', body).forEach((b) => b.addEventListener('click', () => {
     const a = b.dataset.npact;
     if (a === 'vol') { openVolumeModal(); return; }
     if (a === 'eq') { openEqualizerModal(); return; }
     if (a === 'ab') { openAbLoopModal(); return; }
+    if (a === 'room') { openRoomModal(); return; }
+    if (a === 'settings') { closeModal(); closeNowPlaying(); go('#/settings'); return; }
     if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch {} return; }
-    if (a === 'dl') downloadSong(song);
+    if (a === 'video') toggleVideoMode();
+    else if (a === 'dl') downloadSong(song);
     else if (a === 'share') shareSong(song);
     else if (a === 'cf') cycleCrossfade();
     else if (a === 'drive') openDrivingMode();
@@ -177,13 +194,21 @@ function openSleepTimer() {
   const actions = $('.modal-actions');
   $('#modal-title').textContent = t('sleep_timer');
   if (actions) actions.classList.add('hidden');
-  const active = !!Player.sleepTimer;
+  const active = !!(Player.sleepTimer || Player.sleepEndAt > 0 || Player.sleepEndOfTrack);
+  const leftLabel = Player.sleepEndOfTrack
+    ? t('sleep_end_track')
+    : (Player.sleepEndAt > Date.now() ? `${Math.ceil((Player.sleepEndAt - Date.now()) / 60000)} ${t('min_unit')}` : '');
   body.innerHTML = `<form class="pl-form" id="sl-form">
       <div class="pl-form-cover" aria-hidden="true">${icon('i-clock')}</div>
-      <div class="pl-form-hint">${esc(active ? t('sleep_timer_active') : t('sleep_timer_hint'))}</div>
+      <div class="pl-form-hint">${esc(active ? `${t('sleep_timer_active')} (${leftLabel})` : t('sleep_timer_hint'))}</div>
       <div class="pl-presets" id="sl-presets">
+        <button type="button" class="chip${Player.sleepEndOfTrack ? ' active' : ''}" data-eot="1">${esc(t('sleep_end_track'))}</button>
         ${[15, 30, 45, 60].map((m) => `<button type="button" class="chip" data-m="${m}">${m} ${esc(t('min_unit'))}</button>`).join('')}
       </div>
+      <label class="modal-row" style="padding:8px 4px;margin-bottom:8px">
+        <input id="sl-fade" type="checkbox"${Player.sleepFadeOut ? ' checked' : ''} style="width:auto;margin:0" />
+        <span>${esc(t('sleep_fade_out'))}</span>
+      </label>
       <label class="pl-form-label" for="sl-mins">${esc(t('custom_minutes'))}</label>
       <input id="sl-mins" class="pl-form-input" type="number" min="0" max="240" placeholder="20" />
       <div class="pl-form-actions">
@@ -192,23 +217,35 @@ function openSleepTimer() {
       </div>
     </form>`;
   const input = $('#sl-mins');
+  const fadeChk = $('#sl-fade', body);
+  if (fadeChk) fadeChk.addEventListener('change', () => {
+    Player.sleepFadeOut = !!fadeChk.checked;
+    store.set('sleep_fade', Player.sleepFadeOut);
+  });
   const start = (m) => {
-    clearTimeout(Player.sleepTimer);
-    Player.sleepTimer = null;
-    $('#np-sleep') && $('#np-sleep').classList.remove('on');
+    clearSleepTimerState();
     if (m > 0) {
+      Player.sleepEndAt = Date.now() + m * 60000;
       Player.sleepTimer = setTimeout(() => {
+        clearSleepTimerState();
         userPause();
-        Player.sleepTimer = null;
-        $('#np-sleep') && $('#np-sleep').classList.remove('on');
+        applyVolumeUI({ syncNative: false });
         toast(t('sleep_paused'));
-      }, m * 60000);
+      }, m * 60000 + 300);
       $('#np-sleep') && $('#np-sleep').classList.add('on');
       toast(`${t('sleep_timer')}: ${m} ${t('min_unit')}`);
     } else toast(t('sleep_cancelled'));
     closeModal();
   };
-  $$('#sl-presets .chip').forEach((c) => c.addEventListener('click', () => start(Number(c.dataset.m))));
+  const eotBtn = $('[data-eot]', body);
+  if (eotBtn) eotBtn.addEventListener('click', () => {
+    clearSleepTimerState();
+    Player.sleepEndOfTrack = true;
+    $('#np-sleep') && $('#np-sleep').classList.add('on');
+    toast(`${t('sleep_timer')}: ${t('sleep_end_track')}`);
+    closeModal();
+  });
+  $$('#sl-presets .chip[data-m]').forEach((c) => c.addEventListener('click', () => start(Number(c.dataset.m))));
   $('#sl-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const m = Number(input.value);
@@ -216,7 +253,7 @@ function openSleepTimer() {
     start(m);
   });
   $('#sl-cancel-timer').addEventListener('click', () => {
-    if (Player.sleepTimer) start(0);
+    if (active) start(0);
     else closeModal();
   });
   modal.classList.remove('hidden');
@@ -418,22 +455,43 @@ function openAddToPlaylist(song) {
 }
 
 const EQ_PRESETS = [
-  ['flat', 'Flat'],
-  ['bass', 'Bass Boost'],
-  ['pop', 'Pop'],
-  ['rock', 'Rock'],
-  ['jazz', 'Jazz'],
-  ['vocal', 'Vocal'],
-  ['electronic', 'Electronic'],
+  ['flat', 'Flat', [0, 0, 0, 0, 0]],
+  ['bass', 'Bass Boost', [7, 4, 1, -1, 1]],
+  ['pop', 'Pop', [-1, 3, 5, 3, -1]],
+  ['rock', 'Rock', [5, 2, -2, 3, 6]],
+  ['jazz', 'Jazz', [3, 2, -1, 2, 3]],
+  ['vocal', 'Vocal', [-3, 1, 6, 5, 1]],
+  ['electronic', 'Electronic', [7, 3, -1, 3, 6]],
+  ['custom', 'Custom', null],
 ];
+const EQ_BAND_LABELS = ['60Hz', '230Hz', '910Hz', '3.6k', '14k'];
 
+function activeEqProfileKey(suffix) {
+  const prof = Player._eqProfile === 'headset' ? 'hs_' : '';
+  return `eq_${prof}${suffix}`;
+}
+function getEqState() {
+  const preset = store.get(activeEqProfileKey('preset'), store.get('eq_preset', 'flat')) || 'flat';
+  const bass = Number(store.get(activeEqProfileKey('bass'), store.get('eq_bass', 0))) || 0;
+  const rawBands = store.get(activeEqProfileKey('bands'), store.get('eq_bands', [0, 0, 0, 0, 0]));
+  const bands = Array.isArray(rawBands) && rawBands.length === 5 ? rawBands.map((v) => Math.max(-12, Math.min(12, Number(v) || 0))) : [0, 0, 0, 0, 0];
+  const virt = Number(store.get(activeEqProfileKey('virt'), store.get('eq_virt', 0))) || 0;
+  const loud = Number(store.get(activeEqProfileKey('loud'), store.get('eq_loud', 0))) || 0;
+  return { preset, bass, bands, virt, loud };
+}
 function applyEqualizer() {
-  const preset = store.get('eq_preset', 'flat') || 'flat';
-  const bass = Number(store.get('eq_bass', 0)) || 0;
+  const { preset, bass, bands, virt, loud } = getEqState();
+  if (typeof applyWebAudioEq === 'function') applyWebAudioEq(bands, bass);
   if (window.BreAndroid) {
     try {
-      if (typeof window.BreAndroid.setEqPreset === 'function') window.BreAndroid.setEqPreset(preset);
+      if (preset === 'custom' && typeof window.BreAndroid.setEqBands === 'function') {
+        window.BreAndroid.setEqBands(bands.join(','));
+      } else if (typeof window.BreAndroid.setEqPreset === 'function') {
+        window.BreAndroid.setEqPreset(preset);
+      }
       if (typeof window.BreAndroid.setBassBoost === 'function') window.BreAndroid.setBassBoost(Math.round(bass * 10));
+      if (typeof window.BreAndroid.setVirtualizer === 'function') window.BreAndroid.setVirtualizer(Math.round(virt * 10));
+      if (typeof window.BreAndroid.setLoudness === 'function') window.BreAndroid.setLoudness(Math.round(loud));
     } catch {}
   }
 }
@@ -444,36 +502,84 @@ function openEqualizerModal() {
   const actions = $('.modal-actions');
   if (actions) actions.classList.remove('hidden');
   $('#modal-title').textContent = t('eq_title');
-  const curPreset = store.get('eq_preset', 'flat') || 'flat';
-  const curBass = Number(store.get('eq_bass', 0)) || 0;
   const isNative = !!(window.BreAndroid && typeof window.BreAndroid.setEqPreset === 'function');
-  body.innerHTML = `
-    <div class="eq-presets">
-      ${EQ_PRESETS.map(([id, label]) => `<button type="button" class="chip${curPreset === id ? ' active' : ''}" data-eq="${id}">${label}</button>`).join('')}
-    </div>
-    <label class="pl-form-label" for="eq-bass-range">${esc(t('bass_boost'))} (<span id="eq-bass-val">${curBass}%</span>)</label>
-    <div class="eq-slider-row">
-      <input id="eq-bass-range" type="range" min="0" max="100" value="${curBass}" />
-    </div>
-    <div class="eq-note">${esc(isNative ? t('eq_note_native') : t('eq_note_web'))}</div>
-  `;
-  $$('[data-eq]', body).forEach((btn) => btn.addEventListener('click', () => {
-    const p = btn.dataset.eq;
-    store.set('eq_preset', p);
-    $$('[data-eq]', body).forEach((b) => b.classList.toggle('active', b === btn));
-    applyEqualizer();
-    syncNpMore();
-    toast(`Equalizer: ${btn.textContent}`);
-  }));
-  const slider = $('#eq-bass-range', body);
-  const valEl = $('#eq-bass-val', body);
-  slider.addEventListener('input', () => {
-    const v = Number(slider.value) || 0;
-    valEl.textContent = `${v}%`;
-    store.set('eq_bass', v);
-    applyEqualizer();
-    syncNpMore();
-  });
+  const render = () => {
+    const { preset, bass, bands, virt, loud } = getEqState();
+    const prof = Player._eqProfile === 'headset' ? 'headset' : 'speaker';
+    body.innerHTML = `
+      <div class="pl-presets" style="margin-bottom:10px">
+        <button type="button" class="chip${prof === 'speaker' ? ' active' : ''}" data-eqprof="speaker">${esc(t('eq_profile_speaker'))}</button>
+        <button type="button" class="chip${prof === 'headset' ? ' active' : ''}" data-eqprof="headset">${esc(t('eq_profile_headset'))}</button>
+      </div>
+      <div class="eq-presets">
+        ${EQ_PRESETS.map(([id, label]) => `<button type="button" class="chip${preset === id ? ' active' : ''}" data-eq="${id}">${label}</button>`).join('')}
+      </div>
+      <div class="eq-bands">
+        ${bands.map((val, idx) => `<div class="eq-band">
+          <span class="eq-band-db" id="eq-bval-${idx}">${val > 0 ? '+' : ''}${val}</span>
+          <input type="range" min="-12" max="12" step="1" value="${val}" data-band="${idx}" aria-label="${EQ_BAND_LABELS[idx]}" />
+          <span class="eq-band-hz">${EQ_BAND_LABELS[idx]}</span>
+        </div>`).join('')}
+      </div>
+      <div class="eq-extra-row">
+        <label class="pl-form-label" for="eq-bass-range">${esc(t('bass_boost'))} (<span id="eq-bass-val">${bass}%</span>)</label>
+        <input id="eq-bass-range" type="range" min="0" max="100" value="${bass}" />
+      </div>
+      <div class="eq-extra-row">
+        <label class="pl-form-label" for="eq-virt-range">${esc(t('eq_virtualizer'))} (<span id="eq-virt-val">${virt}%</span>)</label>
+        <input id="eq-virt-range" type="range" min="0" max="100" value="${virt}" />
+      </div>
+      <div class="eq-extra-row">
+        <label class="pl-form-label" for="eq-loud-range">${esc(t('eq_loudness'))} (<span id="eq-loud-val">${loud}%</span>)</label>
+        <input id="eq-loud-range" type="range" min="0" max="100" value="${loud}" />
+      </div>
+      <div class="eq-note">${esc(isNative ? t('eq_note_native') : t('eq_note_web'))}</div>
+    `;
+    $$('[data-eqprof]', body).forEach((b) => b.addEventListener('click', () => {
+      Player._eqProfile = b.dataset.eqprof;
+      applyEqualizer();
+      render();
+    }));
+    $$('[data-eq]', body).forEach((btn) => btn.addEventListener('click', () => {
+      const p = btn.dataset.eq;
+      const def = EQ_PRESETS.find((x) => x[0] === p);
+      store.set(activeEqProfileKey('preset'), p);
+      if (def && Array.isArray(def[2])) store.set(activeEqProfileKey('bands'), [...def[2]]);
+      applyEqualizer();
+      syncNpMore();
+      render();
+      toast(`Equalizer: ${btn.textContent}`);
+    }));
+    $$('[data-band]', body).forEach((rng) => rng.addEventListener('input', () => {
+      const idx = Number(rng.dataset.band);
+      const val = Math.max(-12, Math.min(12, Number(rng.value) || 0));
+      const cur = getEqState().bands;
+      cur[idx] = val;
+      store.set(activeEqProfileKey('bands'), cur);
+      store.set(activeEqProfileKey('preset'), 'custom');
+      const lbl = $(`#eq-bval-${idx}`, body);
+      if (lbl) lbl.textContent = `${val > 0 ? '+' : ''}${val}`;
+      $$('[data-eq]', body).forEach((b) => b.classList.toggle('active', b.dataset.eq === 'custom'));
+      applyEqualizer();
+      syncNpMore();
+    }));
+    const bindSlider = (id, valId, key) => {
+      const sl = $(id, body);
+      const vl = $(valId, body);
+      if (!sl) return;
+      sl.addEventListener('input', () => {
+        const v = Number(sl.value) || 0;
+        if (vl) vl.textContent = `${v}%`;
+        store.set(activeEqProfileKey(key), v);
+        applyEqualizer();
+        syncNpMore();
+      });
+    };
+    bindSlider('#eq-bass-range', '#eq-bass-val', 'bass');
+    bindSlider('#eq-virt-range', '#eq-virt-val', 'virt');
+    bindSlider('#eq-loud-range', '#eq-loud-val', 'loud');
+  };
+  render();
   modal.classList.remove('hidden');
 }
 
@@ -801,11 +907,13 @@ function openWrappedModal(statsData) {
     ctx.fillRect(0, 0, W, H);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 72px Figtree, sans-serif';
-    ctx.fillText('Bre Wrapped', 76, 146);
+    ctx.font = '900 68px Figtree, sans-serif';
+    const wrapTitle = statsData.periodLabel && statsData.periodLabel !== t('period_all') ? `Bre Recap · ${statsData.periodLabel}` : 'Bre Wrapped';
+    ctx.fillText(wrapTitle, 76, 146);
     ctx.fillStyle = 'rgba(255,255,255,0.78)';
-    ctx.font = '700 32px Figtree, sans-serif';
-    ctx.fillText(`${statsData.totalPlays} ${t('plays_unit')}  ·  ${statsData.totalMin} ${t('min_unit')}  ·  ${tSongs(statsData.uniqueCount)}`, 76, 206);
+    ctx.font = '700 30px Figtree, sans-serif';
+    const peakTxt = statsData.peakHour && statsData.peakHour !== '—' ? `  ·  ${statsData.peakHour}` : '';
+    ctx.fillText(`${statsData.totalPlays} ${t('plays_unit')}  ·  ${statsData.totalMin} ${t('min_unit')}  ·  ${tSongs(statsData.uniqueCount)}${peakTxt}`, 76, 206);
 
     // Top 5 Artists
     ctx.fillStyle = '#22f072';

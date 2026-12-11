@@ -1,9 +1,36 @@
 /* Bre Music — Library, Stats, Offline MP3 picker, Local & Shared Playlist views */
 
-/* ---- Stats (local scrobble) ---- */
+/* ---- Stats (local scrobble + period filter 7d / 30d / all) ---- */
+let _statsPeriod = 'all';
+function computePeriodStats(period) {
+  if (period === 'all') {
+    const st = Library.stats;
+    const rows = Object.entries(st).map(([videoId, v]) => ({ videoId, ...v }));
+    const log = Library.playlog;
+    const hours = new Array(24).fill(0);
+    log.forEach((e) => { const h = new Date(Number(e.ts) || 0).getHours(); if (h >= 0 && h < 24) hours[h]++; });
+    const peakIdx = hours.reduce((bi, n, i) => (n > hours[bi] ? i : bi), 0);
+    const peakHour = hours[peakIdx] > 0 ? `${String(peakIdx).padStart(2, '0')}:00` : '—';
+    return { rows, peakHour, periodLabel: t('period_all') };
+  }
+  const days = period === '7d' ? 7 : 30;
+  const cutoff = Date.now() - days * 86400 * 1000;
+  const filtered = Library.playlog.filter((e) => Number(e.ts) >= cutoff);
+  const byVid = {};
+  const hours = new Array(24).fill(0);
+  filtered.forEach((e) => {
+    const h = new Date(Number(e.ts) || 0).getHours();
+    if (h >= 0 && h < 24) hours[h]++;
+    if (!byVid[e.v]) byVid[e.v] = { videoId: e.v, title: e.t || '', artist: e.a || '', thumbnail: e.th || '', plays: 0, secs: 0 };
+    byVid[e.v].plays++;
+    byVid[e.v].secs += Number(e.s) || 0;
+  });
+  const peakIdx = hours.reduce((bi, n, i) => (n > hours[bi] ? i : bi), 0);
+  const peakHour = hours[peakIdx] > 0 ? `${String(peakIdx).padStart(2, '0')}:00` : '—';
+  return { rows: Object.values(byVid), peakHour, periodLabel: period === '7d' ? t('period_7d') : t('period_30d') };
+}
 function viewStats(view) {
-  const st = Library.stats;
-  const rows = Object.entries(st).map(([videoId, v]) => ({ videoId, ...v }));
+  const { rows, peakHour, periodLabel } = computePeriodStats(_statsPeriod);
   const totalPlays = rows.reduce((a, r) => a + r.plays, 0);
   const totalMin = Math.round(rows.reduce((a, r) => a + r.secs, 0) / 60);
   // top artists
@@ -18,21 +45,26 @@ function viewStats(view) {
   view.innerHTML = `<div class="hello-row"><div>
       <div class="greeting">${esc(t('this_device_only'))}</div>
       <h1 class="page-title">${esc(t('listening_stats'))}</h1>
-    </div>${rows.length ? `<button type="button" id="btn-wrapped" class="pill-btn primary">${icon('i-image')}<span>Bre Wrapped</span></button>` : ''}</div>
+    </div>${rows.length ? `<button type="button" id="btn-wrapped" class="pill-btn primary">${icon('i-image')}<span>${esc(_statsPeriod === 'all' ? 'Bre Wrapped' : `${t('recap_card')} (${periodLabel})`)}</span></button>` : ''}</div>
+    <div class="stats-periods">
+      ${[['7d', t('period_7d')], ['30d', t('period_30d')], ['all', t('period_all')]].map(([id, lbl]) =>
+        `<button type="button" class="chip${_statsPeriod === id ? ' active' : ''}" data-sp="${id}">${esc(lbl)}</button>`).join('')}
+    </div>
     <div class="stats-cards">
       <div class="stat-card"><div class="stat-num">${totalPlays}</div><div class="stat-lbl">${esc(t('total_plays'))}</div></div>
       <div class="stat-card"><div class="stat-num">${totalMin}</div><div class="stat-lbl">${esc(t('minutes_listened'))}</div></div>
       <div class="stat-card"><div class="stat-num">${rows.length}</div><div class="stat-lbl">${esc(t('unique_songs'))}</div></div>
-      <div class="stat-card"><div class="stat-num">${Object.keys(byArtist).length}</div><div class="stat-lbl">${esc(t('artists'))}</div></div>
+      <div class="stat-card"><div class="stat-num">${esc(peakHour)}</div><div class="stat-lbl">${esc(t('peak_hour'))}</div></div>
     </div>
     ${topArtists.length ? `<div class="shelf"><div class="shelf-title">${esc(t('top_artists'))}</div>
       ${topArtists.map(([a, n], i) => `<div class="stat-bar-row"><span class="sb-rank">${i + 1}</span><span class="sb-name">${esc(a)}</span><div class="sb-bar"><div style="width:${(n / maxA) * 100}%"></div></div><span class="sb-n">${n}</span></div>`).join('')}</div>` : ''}
     ${topSongs.length ? `<div class="shelf"><div class="shelf-title">${esc(t('most_played'))}</div>${trackHeadHTML()}<div class="track-list">
       ${topSongs.map((r, i) => trackRowHTML({ videoId: r.videoId, title: r.title, subtitle: `${r.artist} · ${r.plays} ${t('plays_unit')} · ${Math.round(r.secs / 60)} ${t('min_unit')}`, thumbnail: r.thumbnail, tn: i + 1 })).join('')}</div></div>` : ''}
     ${!rows.length ? emptyHTML(esc(t('no_stats_title')), esc(t('no_stats_sub')), { label: esc(t('browse_home')), go: '#/home', ic: 'i-chart' }) : ''}`;
+  $$('[data-sp]', view).forEach((b) => b.addEventListener('click', () => { _statsPeriod = b.dataset.sp; viewStats(view); }));
   bindItems(view);
   const wBtn = $('#btn-wrapped', view);
-  if (wBtn) wBtn.addEventListener('click', () => openWrappedModal({ totalPlays, totalMin, uniqueCount: rows.length, topArtists, topSongs }));
+  if (wBtn) wBtn.addEventListener('click', () => openWrappedModal({ totalPlays, totalMin, uniqueCount: rows.length, topArtists, topSongs, peakHour, periodLabel }));
 }
 
 /* ---- Library ---- */
@@ -62,11 +94,13 @@ async function viewLibrary(view, tab, isStale = () => false) {
         <div class="tdur">${tr.duration ? fmtTime(tr.duration) : ''}</div>
         <button type="button" class="tbtn btn-off-del" data-offid="${esc(tr.id)}" title="${esc(t('delete'))}" style="display:inline-flex;opacity:1">${icon('i-trash')}</button>
       </div>`).join('');
+    const hasAndroidScan = !!(window.BreAndroid && typeof window.BreAndroid.scanLocalAudio === 'function');
     body = `<div class="lib-actions">
         <button class="pill-btn primary" id="btn-add-offline">${icon('i-plus')}<span>${esc(t('import_offline_btn'))}</span></button>
+        ${hasAndroidScan ? `<button class="pill-btn" id="btn-scan-offline">${icon('i-search')}<span>${esc(t('scan_local_audio'))}</span></button>` : ''}
         ${offlineTracks.length ? `<button class="pill-btn" id="off-play">${icon('i-play')}<span>${esc(t('play_all'))}</span></button><button class="pill-btn" id="off-shuffle">${icon('i-shuffle')}<span>${esc(t('shuffle'))}</span></button>` : ''}
-      </div>` + (rows
-        ? `<div class="track-list">${rows}</div>`
+      </div>${offlineTracks.length ? `<div class="pl-toolbar"><input id="off-filter-inp" class="pl-search-inp" type="search" placeholder="${esc(t('search_in_list'))}" /></div>` : ''}` + (rows
+        ? `<div class="track-list" id="off-track-list">${rows}</div>`
         : emptyHTML(esc(t('no_offline_title')), esc(t('no_offline_sub')), { ic: 'i-note' }));
   } else if (tab === 'favorites') {
     const f = Library.favorites;
@@ -80,7 +114,15 @@ async function viewLibrary(view, tab, isStale = () => false) {
           `<button class="pill-btn primary play-main" id="fav-play" title="${esc(t('play_all'))}">${icon('i-play')}<span>${esc(t('play_all'))}</span></button>` +
           `<button class="pill-btn" id="fav-shuffle">${icon('i-shuffle')}<span>${esc(t('shuffle'))}</span></button>`,
       });
-      body = head + trackHeadHTML() + `<div class="track-list">${f.map((s, i) => trackRowHTML({ ...s, subtitle: s.artist, tn: i + 1 })).join('')}</div>`;
+      const toolbar = `<div class="pl-toolbar">
+        <input id="fav-filter-inp" class="pl-search-inp" type="search" placeholder="${esc(t('search_in_list'))}" />
+        <select id="fav-sort-sel" class="pl-sort-sel">
+          <option value="default">${esc(t('sort_default'))}</option>
+          <option value="title">${esc(t('sort_title'))}</option>
+          <option value="artist">${esc(t('sort_artist'))}</option>
+        </select>
+      </div>`;
+      body = head + toolbar + trackHeadHTML() + `<div class="track-list" id="fav-track-list">${f.map((s, i) => trackRowHTML({ ...s, subtitle: s.artist, tn: i + 1 })).join('')}</div>`;
     } else {
       body = emptyHTML(esc(t('no_liked_title')), esc(t('no_liked_sub')), { label: esc(t('find_songs')), go: '#/search', ic: 'i-heart-o' });
     }
@@ -100,8 +142,11 @@ async function viewLibrary(view, tab, isStale = () => false) {
     body = `<div class="lib-actions">
         <button class="pill-btn primary" id="btn-newpl">${icon('i-plus')}<span>${esc(t('new_playlist'))}</span></button>
         <button class="pill-btn" id="btn-import">${icon('i-download')}<span>${esc(t('import_link_btn'))}</span></button>
+        <button class="pill-btn" id="btn-sync">${icon('i-qr')}<span>Sync</span></button>
+        <button class="pill-btn" id="btn-room">${icon('i-users')}<span>Room</span></button>
         <button class="pill-btn" id="btn-backup">${icon('i-download')}<span>${esc(t('backup'))}</span></button>
         <button class="pill-btn" id="btn-restore">${icon('i-upload')}<span>${esc(t('restore'))}</span></button>
+        <button class="pill-btn" id="btn-settings">${icon('i-settings')}<span>${esc(t('settings'))}</span></button>
         ${hasApkUpdate ? `<button class="pill-btn" id="btn-check-update">${icon('i-repeat')}<span>${esc(t('update_app'))}</span></button>` : ''}
       </div>`;
     const cards = (Library.favorites.length ? likedCardHTML() : '') + pls.map((p) => `<div class="card" data-pl="${p.id}"><div class="art">${coverHTML(p.cover || (p.tracks[0] && p.tracks[0].thumbnail))}<div class="play-ov">${icon('i-play')}</div></div><div class="t">${esc(p.name)}</div><div class="s">${esc(tSongs(p.tracks.length))}</div></div>`).join('');
@@ -114,6 +159,36 @@ async function viewLibrary(view, tab, isStale = () => false) {
   bindItems(view, tab === 'favorites' && Library.favorites.length ? { queue: [...Library.favorites], name: 'Liked Songs' } : undefined);
   const addOff = $('#btn-add-offline', view);
   if (addOff) addOff.addEventListener('click', pickOfflineAudioFiles);
+  const scanOff = $('#btn-scan-offline', view);
+  if (scanOff) scanOff.addEventListener('click', () => {
+    try { window.BreAndroid.scanLocalAudio(); } catch { toast('Scan audio hanya tersedia di Android APK'); }
+  });
+  const offFilter = $('#off-filter-inp', view);
+  if (offFilter) offFilter.addEventListener('input', () => {
+    const q = offFilter.value.trim().toLowerCase();
+    $$('#off-track-list .track', view).forEach((row) => {
+      const txt = row.textContent.toLowerCase();
+      row.style.display = !q || txt.includes(q) ? '' : 'none';
+    });
+  });
+  const favFilter = $('#fav-filter-inp', view);
+  const favSort = $('#fav-sort-sel', view);
+  if (favFilter || favSort) {
+    const applyFavFilterSort = () => {
+      const q = (favFilter ? favFilter.value : '').trim().toLowerCase();
+      const sMode = favSort ? favSort.value : 'default';
+      let list = [...Library.favorites];
+      if (q) list = list.filter((s) => `${s.title} ${s.artist || ''}`.toLowerCase().includes(q));
+      if (sMode === 'title') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+      else if (sMode === 'artist') list.sort((a, b) => String(a.artist || '').localeCompare(String(b.artist || '')));
+      const box = $('#fav-track-list', view);
+      if (!box) return;
+      box.innerHTML = list.map((s, i) => trackRowHTML({ ...s, subtitle: s.artist, tn: i + 1 })).join('');
+      bindItems(box, { queue: list, name: 'Liked Songs' });
+    };
+    if (favFilter) favFilter.addEventListener('input', applyFavFilterSort);
+    if (favSort) favSort.addEventListener('change', applyFavFilterSort);
+  }
   if (offlineTracks.length) {
     const toQueue = (list) => list.map((tr) => ({
       videoId: tr.id,
@@ -143,6 +218,12 @@ async function viewLibrary(view, tab, isStale = () => false) {
   if (np) np.addEventListener('click', openCreatePlaylist);
   const im = $('#btn-import');
   if (im) im.addEventListener('click', openImportForm);
+  const sy = $('#btn-sync');
+  if (sy) sy.addEventListener('click', () => openDeviceSyncModal('send'));
+  const rm = $('#btn-room');
+  if (rm) rm.addEventListener('click', openRoomModal);
+  const stBtn = $('#btn-settings');
+  if (stBtn) stBtn.addEventListener('click', () => go('#/settings'));
   const bk = $('#btn-backup');
   if (bk) bk.addEventListener('click', openBackupForm);
   const rs = $('#btn-restore');
@@ -232,6 +313,11 @@ function viewLocalPlaylist(view, pid) {
       `<button class="tbtn btn-qdn" data-i="${i}" title="${esc(t('move_down'))}"${dn}>${icon('i-chev-down')}</button>` +
       `<button class="tbtn btn-rm" data-vid="${esc(s.videoId)}" title="${esc(t('remove'))}">${icon('i-x')}</button>`);
   }).join('');
+  const hasDupes = (() => {
+    const seen = new Set();
+    for (const tr of pl.tracks) { if (seen.has(tr.videoId)) return true; seen.add(tr.videoId); }
+    return false;
+  })();
   const head = detailHeadHTML({
     kicker: t('playlist'),
     title: pl.name,
@@ -244,10 +330,19 @@ function viewLocalPlaylist(view, pid) {
       `<button class="pill-btn" id="pl-cover">${icon('i-image')}<span>${esc(t('cover'))}</span></button>` +
       `<button class="pill-btn" id="pl-share">${icon('i-share')}<span>${esc(t('share'))}</span></button>` +
       `<button class="pill-btn" id="pl-rename">${icon('i-note')}<span>${esc(t('rename'))}</span></button>` +
+      (hasDupes ? `<button class="pill-btn" id="pl-dedupe">${icon('i-check')}<span>${esc(t('remove_duplicates'))}</span></button>` : '') +
       `<button class="pill-btn" id="pl-del">${icon('i-trash')}<span>${esc(t('delete'))}</span></button>`,
   });
-  view.innerHTML = head +
-    (rows ? trackHeadHTML() + `<div class="track-list">${rows}</div>` : emptyHTML(esc(t('playlist_empty_title')), esc(t('playlist_empty_sub')), { label: esc(t('find_songs')), go: '#/search', ic: 'i-note' }));
+  const toolbar = pl.tracks.length ? `<div class="pl-toolbar">
+    <input id="pl-search-inp" class="pl-search-inp" type="search" placeholder="${esc(t('search_in_list'))}" />
+    <select id="pl-sort-sel" class="pl-sort-sel">
+      <option value="default">${esc(t('sort_default'))}</option>
+      <option value="title">${esc(t('sort_title'))}</option>
+      <option value="artist">${esc(t('sort_artist'))}</option>
+    </select>
+  </div>` : '';
+  view.innerHTML = head + toolbar +
+    (rows ? trackHeadHTML() + `<div class="track-list" id="pl-track-list">${rows}</div>` : emptyHTML(esc(t('playlist_empty_title')), esc(t('playlist_empty_sub')), { label: esc(t('find_songs')), go: '#/search', ic: 'i-note' }));
   bindItems(view, { queue: [...pl.tracks], name: pl.name });
   $$('.btn-rm', view).forEach((b) => b.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -299,6 +394,45 @@ function viewLocalPlaylist(view, pid) {
   if (plCov) plCov.addEventListener('click', () => pickPlaylistCover(pid));
   const plShr = $('#pl-share');
   if (plShr) plShr.addEventListener('click', () => shareLocalPlaylist(pl));
+  const plDed = $('#pl-dedupe');
+  if (plDed) plDed.addEventListener('click', () => {
+    const n = Library.dedupePlaylist(pid);
+    toast(`${t('duplicates_removed')} (${n})`);
+    route();
+  });
+  const plSearch = $('#pl-search-inp', view);
+  const plSort = $('#pl-sort-sel', view);
+  if (plSearch || plSort) {
+    const applyPlView = () => {
+      const q = (plSearch ? plSearch.value : '').trim().toLowerCase();
+      const sm = plSort ? plSort.value : 'default';
+      const box = $('#pl-track-list', view);
+      if (!box) return;
+      if (!q && sm === 'default') {
+        box.innerHTML = pl.tracks.map((s, i) => {
+          const up = i === 0 ? ' disabled' : '';
+          const dn = i === pl.tracks.length - 1 ? ' disabled' : '';
+          return trackRowHTML({ ...s, subtitle: s.artist, plId: pid, plIndex: i, tn: i + 1 }, false,
+            `<button class="tbtn btn-qup" data-i="${i}" title="${esc(t('move_up'))}"${up}>${icon('i-chev-up')}</button>` +
+            `<button class="tbtn btn-qdn" data-i="${i}" title="${esc(t('move_down'))}"${dn}>${icon('i-chev-down')}</button>` +
+            `<button class="tbtn btn-rm" data-vid="${esc(s.videoId)}" title="${esc(t('remove'))}">${icon('i-x')}</button>`);
+        }).join('');
+        bindItems(box, { queue: [...pl.tracks], name: pl.name });
+        $$('.btn-rm', box).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); Library.removeFromPlaylist(pid, b.dataset.vid); route(); }));
+        $$('.btn-qup', box).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); if (Library.moveInPlaylist(pid, Number(b.dataset.i), -1)) route(); }));
+        $$('.btn-qdn', box).forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); if (Library.moveInPlaylist(pid, Number(b.dataset.i), 1)) route(); }));
+        return;
+      }
+      let list = [...pl.tracks];
+      if (q) list = list.filter((s) => `${s.title} ${s.artist || ''}`.toLowerCase().includes(q));
+      if (sm === 'title') list.sort((a, b) => String(a.title || '').localeCompare(String(b.title || '')));
+      else if (sm === 'artist') list.sort((a, b) => String(a.artist || '').localeCompare(String(b.artist || '')));
+      box.innerHTML = list.map((s, i) => trackRowHTML({ ...s, subtitle: s.artist, tn: i + 1 })).join('');
+      bindItems(box, { queue: list, name: pl.name });
+    };
+    if (plSearch) plSearch.addEventListener('input', applyPlView);
+    if (plSort) plSort.addEventListener('change', applyPlView);
+  }
   $('#pl-rename').addEventListener('click', () => openRenamePlaylist(pid));
   $('#pl-del').addEventListener('click', () => openDeletePlaylist(pid));
 }

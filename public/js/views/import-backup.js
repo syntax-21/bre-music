@@ -73,6 +73,14 @@ async function importFromLink(url) {
     openSongNowPlaying(song);
     return;
   }
+  if (r.kind === 'room' && r.code) {
+    go(`#/room/${r.code}`);
+    return;
+  }
+  if (r.kind === 'sharepl' && r.encoded) {
+    go(`#/sharepl/${r.encoded}`);
+    return;
+  }
   if (r.kind === 'artist') { go(`#/artist/${r.id}`); return; }
   const d = await api(`/api/browse?id=${encodeURIComponent(r.id)}`);
   if (!d.tracks.length) { toast('No tracks found (playlist may be private)'); return; }
@@ -84,30 +92,162 @@ async function importFromLink(url) {
   else go('#/library');
 }
 
-/* ---- backup / restore whole local library as a JSON file ---- */
-function backupLibrary() {
-  const data = {
+/* ---- backup / restore whole local library (shared by JSON file & 6-digit Device Sync) ---- */
+function buildBackupPayload() {
+  return {
     app: 'bre-music',
-    version: 2,
+    version: 3,
     exportedAt: new Date().toISOString(),
     favorites: Library.favorites,
     playlists: Library.playlists,
     history: Library.history,
     saved: Library.saved,
     stats: Library.stats,
+    playlog: Library.playlog.slice(0, 1000),
+    podpos: store.get('podpos', {}),
+    poddone: Library.podDone,
+    blacklist: Library.blacklist,
+    lrc_off: store.get('lrc_off', {}),
     settings: {
-      theme: store.get('theme', 'dark'),
+      theme: currentTheme(),
+      accent: currentAccent(),
+      region: currentRegion(),
       vol: store.get('vol', 100),
       sb_on: store.get('sb_on', true),
       yt_hq: store.get('yt_hq', false),
+      data_saver: !!store.get('data_saver', false),
+      hq_wifi_only: !!store.get('hq_wifi_only', false),
       lang: currentLang(),
       lyrics_tl: Player.lyricsLang || '',
+      lyrics_rm: !!Player.lyricsRoman,
+      music_speed: Number(store.get('music_speed', 1)) || 1,
+      podcast_speed: Number(store.get('podcast_speed', 1)) || 1,
       eq_preset: store.get('eq_preset', 'flat'),
       eq_bass: Number(store.get('eq_bass', 0)) || 0,
+      eq_bands: store.get('eq_bands', [0, 0, 0, 0, 0]),
+      eq_virt: Number(store.get('eq_virt', 0)) || 0,
+      eq_loud: Number(store.get('eq_loud', 0)) || 0,
       crossfade: Number(store.get('crossfade', 0)) || 0,
       viz: store.get('viz', true) !== false,
     },
   };
+}
+function applyBackupPayload(d) {
+  if (!d || (d.app !== 'bre-music' && d.app !== 'rich-music' && d.app !== 'smw')) throw new Error('Not a Bre Music backup');
+  const hasLib = Array.isArray(d.favorites) || Array.isArray(d.playlists) || Array.isArray(d.saved) || Array.isArray(d.history);
+  if (!hasLib) throw new Error('Backup file is empty or invalid');
+  const sanitizeTrack = (x) => {
+    if (!x || typeof x !== 'object' || typeof x.videoId !== 'string' || !x.videoId.trim()) return null;
+    return {
+      ...x,
+      videoId: x.videoId.trim().slice(0, 64),
+      title: String(x.title || '').slice(0, 200),
+      artist: String(x.artist || '').slice(0, 200),
+      thumbnail: safeCover(x.thumbnail),
+    };
+  };
+  if (Array.isArray(d.favorites)) store.set('fav', d.favorites.slice(0, 2000).map(sanitizeTrack).filter(Boolean));
+  if (Array.isArray(d.playlists)) {
+    const cleanPls = d.playlists.slice(0, 200)
+      .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.trim())
+      .map((p) => ({
+        ...p,
+        id: p.id.trim().slice(0, 64),
+        name: String(p.name || 'Playlist').slice(0, 120),
+        cover: safeCover(p.cover),
+        tracks: Array.isArray(p.tracks) ? p.tracks.slice(0, 1000).map(sanitizeTrack).filter(Boolean) : [],
+      }));
+    store.set('pls', cleanPls);
+  }
+  if (Array.isArray(d.history)) store.set('hist', d.history.slice(0, 500).map(sanitizeTrack).filter(Boolean));
+  if (Array.isArray(d.saved)) {
+    const cleanSav = d.saved.slice(0, 500)
+      .filter((x) => x && typeof x === 'object' && (typeof x.browseId === 'string' || typeof x.id === 'string'))
+      .map((x) => ({ ...x, thumbnail: safeCover(x.thumbnail) }));
+    store.set('sav', cleanSav);
+  }
+  if (d.stats && typeof d.stats === 'object' && !Array.isArray(d.stats)) store.set('stats', d.stats);
+  if (Array.isArray(d.playlog)) store.set('playlog', d.playlog.slice(0, 2000));
+  if (d.podpos && typeof d.podpos === 'object' && !Array.isArray(d.podpos)) store.set('podpos', d.podpos);
+  if (d.poddone && typeof d.poddone === 'object' && !Array.isArray(d.poddone)) store.set('poddone', d.poddone);
+  if (d.blacklist && typeof d.blacklist === 'object') {
+    store.set('blacklist', {
+      songs: Array.isArray(d.blacklist.songs) ? d.blacklist.songs.slice(0, 300) : [],
+      artists: Array.isArray(d.blacklist.artists) ? d.blacklist.artists.slice(0, 150) : [],
+    });
+  }
+  if (d.lrc_off && typeof d.lrc_off === 'object' && !Array.isArray(d.lrc_off)) store.set('lrc_off', d.lrc_off);
+  if (d.settings && typeof d.settings === 'object') {
+    if (d.settings.theme === 'light' || d.settings.theme === 'dark' || d.settings.theme === 'amoled') {
+      setTheme(d.settings.theme);
+    }
+    if (typeof d.settings.accent === 'string') applyAccent(d.settings.accent);
+    if (typeof d.settings.region === 'string') setRegion(d.settings.region);
+    if (typeof d.settings.vol === 'number' && Number.isFinite(d.settings.vol)) {
+      const clampedVol = Math.max(0, Math.min(100, Math.round(d.settings.vol)));
+      store.set('vol', clampedVol);
+      if (clampedVol > 0) { Player.muted = false; store.set('muted', false); }
+      applyVolumeUI();
+    }
+    if (typeof d.settings.sb_on === 'boolean') {
+      store.set('sb_on', d.settings.sb_on);
+      Player.sbEnabled = d.settings.sb_on;
+      $('#np-sb') && $('#np-sb').classList.toggle('on', Player.sbEnabled);
+    }
+    if (typeof d.settings.yt_hq === 'boolean') {
+      store.set('yt_hq', d.settings.yt_hq);
+      Player.hq = d.settings.yt_hq;
+      updateQualityButton();
+    }
+    if (typeof d.settings.data_saver === 'boolean') {
+      store.set('data_saver', d.settings.data_saver);
+      Player.dataSaver = d.settings.data_saver;
+    }
+    if (typeof d.settings.hq_wifi_only === 'boolean') {
+      store.set('hq_wifi_only', d.settings.hq_wifi_only);
+      Player.hqWifiOnly = d.settings.hq_wifi_only;
+    }
+    if (typeof d.settings.lang === 'string' && d.settings.lang) {
+      setAppLanguage(d.settings.lang, { silent: true });
+    }
+    if (typeof d.settings.lyrics_tl === 'string') {
+      Player.lyricsLang = d.settings.lyrics_tl.slice(0, 16);
+      store.set('lyrics_tl', Player.lyricsLang);
+      updateLyricsTransButton();
+    }
+    if (typeof d.settings.lyrics_rm === 'boolean') {
+      Player.lyricsRoman = d.settings.lyrics_rm;
+      store.set('lyrics_rm', Player.lyricsRoman);
+      if (typeof updateLyricsRomanButton === 'function') updateLyricsRomanButton();
+    }
+    if (typeof d.settings.music_speed === 'number' && Number.isFinite(d.settings.music_speed)) {
+      store.set('music_speed', Math.max(0.5, Math.min(2, d.settings.music_speed)));
+    }
+    if (typeof d.settings.podcast_speed === 'number' && Number.isFinite(d.settings.podcast_speed)) {
+      store.set('podcast_speed', Math.max(0.5, Math.min(2, d.settings.podcast_speed)));
+    }
+    if (typeof d.settings.eq_preset === 'string' && d.settings.eq_preset.length <= 32) store.set('eq_preset', d.settings.eq_preset);
+    if (typeof d.settings.eq_bass === 'number' && Number.isFinite(d.settings.eq_bass)) store.set('eq_bass', Math.max(0, Math.min(100, Math.round(d.settings.eq_bass))));
+    if (Array.isArray(d.settings.eq_bands) && d.settings.eq_bands.length === 5) {
+      store.set('eq_bands', d.settings.eq_bands.map((v) => Math.max(-12, Math.min(12, Number(v) || 0))));
+    }
+    if (typeof d.settings.eq_virt === 'number' && Number.isFinite(d.settings.eq_virt)) store.set('eq_virt', Math.max(0, Math.min(100, Math.round(d.settings.eq_virt))));
+    if (typeof d.settings.eq_loud === 'number' && Number.isFinite(d.settings.eq_loud)) store.set('eq_loud', Math.max(0, Math.min(100, Math.round(d.settings.eq_loud))));
+    applyEqualizer();
+    if (typeof d.settings.crossfade === 'number' && Number.isFinite(d.settings.crossfade)) {
+      const allowedCf = [0, 3, 5, 8, 10];
+      const cf = allowedCf.includes(d.settings.crossfade) ? d.settings.crossfade : Math.max(0, Math.min(10, Math.round(d.settings.crossfade)));
+      store.set('crossfade', cf);
+    }
+    if (typeof d.settings.viz === 'boolean') { store.set('viz', d.settings.viz); syncVisualizerState(); }
+  }
+  renderSidebarLibrary();
+  toast(t('library_restored'));
+  closeModal();
+  route();
+}
+function backupLibrary() {
+  const data = buildBackupPayload();
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -130,88 +270,7 @@ function restoreLibrary() {
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const d = JSON.parse(reader.result);
-        if (!d || (d.app !== 'bre-music' && d.app !== 'rich-music' && d.app !== 'smw')) throw new Error('Not a Bre Music backup');
-        const hasLib = Array.isArray(d.favorites) || Array.isArray(d.playlists) || Array.isArray(d.saved) || Array.isArray(d.history);
-        if (!hasLib) throw new Error('Backup file is empty or invalid');
-        const sanitizeTrack = (x) => {
-          if (!x || typeof x !== 'object' || typeof x.videoId !== 'string' || !x.videoId.trim()) return null;
-          return {
-            ...x,
-            videoId: x.videoId.trim().slice(0, 64),
-            title: String(x.title || '').slice(0, 200),
-            artist: String(x.artist || '').slice(0, 200),
-            thumbnail: safeCover(x.thumbnail),
-          };
-        };
-        if (Array.isArray(d.favorites)) store.set('fav', d.favorites.slice(0, 2000).map(sanitizeTrack).filter(Boolean));
-        if (Array.isArray(d.playlists)) {
-          const cleanPls = d.playlists.slice(0, 200)
-            .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.trim())
-            .map((p) => ({
-              ...p,
-              id: p.id.trim().slice(0, 64),
-              name: String(p.name || 'Playlist').slice(0, 120),
-              tracks: Array.isArray(p.tracks) ? p.tracks.slice(0, 1000).map(sanitizeTrack).filter(Boolean) : [],
-            }));
-          store.set('pls', cleanPls);
-        }
-        if (Array.isArray(d.history)) store.set('hist', d.history.slice(0, 500).map(sanitizeTrack).filter(Boolean));
-        if (Array.isArray(d.saved)) {
-          const cleanSav = d.saved.slice(0, 500)
-            .filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && x.id.trim())
-            .map((x) => ({ ...x, thumbnail: safeCover(x.thumbnail) }));
-          store.set('sav', cleanSav);
-        }
-        if (d.stats && typeof d.stats === 'object' && !Array.isArray(d.stats)) store.set('stats', d.stats);
-        if (d.settings && typeof d.settings === 'object') {
-          if (d.settings.theme === 'light' || d.settings.theme === 'dark') {
-            store.set('theme', d.settings.theme);
-            document.documentElement.setAttribute('data-theme', d.settings.theme);
-            updateThemeIcon();
-          }
-          if (typeof d.settings.vol === 'number' && Number.isFinite(d.settings.vol)) {
-            const clampedVol = Math.max(0, Math.min(100, Math.round(d.settings.vol)));
-            store.set('vol', clampedVol);
-            if (clampedVol > 0) { Player.muted = false; store.set('muted', false); }
-            applyVolumeUI();
-          }
-          if (typeof d.settings.sb_on === 'boolean') {
-            store.set('sb_on', d.settings.sb_on);
-            Player.sbEnabled = d.settings.sb_on;
-            $('#np-sb').classList.toggle('on', Player.sbEnabled);
-          }
-          if (typeof d.settings.yt_hq === 'boolean') {
-            store.set('yt_hq', d.settings.yt_hq);
-            Player.hq = d.settings.yt_hq;
-            updateQualityButton();
-          }
-          if (typeof d.settings.lang === 'string' && d.settings.lang) {
-            setAppLanguage(d.settings.lang, { silent: true });
-          }
-          if (typeof d.settings.lyrics_tl === 'string') {
-            Player.lyricsLang = d.settings.lyrics_tl.slice(0, 16);
-            store.set('lyrics_tl', Player.lyricsLang);
-            updateLyricsTransButton();
-          }
-          if (typeof d.settings.eq_preset === 'string' && d.settings.eq_preset.length <= 32) {
-            store.set('eq_preset', d.settings.eq_preset);
-          }
-          if (typeof d.settings.eq_bass === 'number' && Number.isFinite(d.settings.eq_bass)) {
-            store.set('eq_bass', Math.max(0, Math.min(100, Math.round(d.settings.eq_bass))));
-          }
-          applyEqualizer();
-          if (typeof d.settings.crossfade === 'number' && Number.isFinite(d.settings.crossfade)) {
-            const allowedCf = [0, 3, 5, 8, 10];
-            const cf = allowedCf.includes(d.settings.crossfade) ? d.settings.crossfade : Math.max(0, Math.min(10, Math.round(d.settings.crossfade)));
-            store.set('crossfade', cf);
-          }
-          if (typeof d.settings.viz === 'boolean') { store.set('viz', d.settings.viz); syncVisualizerState(); }
-        }
-        renderSidebarLibrary();
-        toast(t('library_restored'));
-        closeModal();
-        route();
+        applyBackupPayload(JSON.parse(reader.result));
       } catch (e) { toast('Restore failed: ' + e.message); }
     };
     reader.onerror = () => toast('Restore failed: could not read file');

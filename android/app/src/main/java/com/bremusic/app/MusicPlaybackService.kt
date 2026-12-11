@@ -12,6 +12,8 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -41,10 +43,89 @@ class MusicPlaybackService : Service() {
     private var currentArtist: String = ""
     private var currentArtUrl: String = ""
     private var currentArtwork: Bitmap? = null
+    private var currentLiked: Boolean = false
+    private var currentLyric: String = ""
     private var isPlaying: Boolean = false
     private var currentPositionMs: Long = PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
     private var currentDurationMs: Long = 0L
     private var playbackSpeed: Float = 1.0f
+    private var audioFocusRequest: Any? = null
+    private var hasAudioFocus: Boolean = false
+    private var pausedByTransientFocus: Boolean = false
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                pausedByTransientFocus = false
+                if (isPlaying) {
+                    isPlaying = false
+                    updateMediaSessionState()
+                    refreshNotification()
+                    dispatchMediaCmd("pause")
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (isPlaying) {
+                    pausedByTransientFocus = true
+                    isPlaying = false
+                    updateMediaSessionState()
+                    refreshNotification()
+                    dispatchMediaCmd("pause")
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                if (isPlaying) dispatchMediaCmd("duck:on")
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                hasAudioFocus = true
+                dispatchMediaCmd("duck:off")
+                if (pausedByTransientFocus) {
+                    pausedByTransientFocus = false
+                    dispatchMediaCmd("play")
+                }
+            }
+        }
+    }
+
+    private fun requestPlaybackAudioFocus() {
+        if (hasAudioFocus) return
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setWillPauseWhenDucked(false)
+                .setOnAudioFocusChangeListener(audioFocusListener, mainHandler)
+                .build()
+            audioFocusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+        hasAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+    }
+
+    private fun abandonPlaybackAudioFocus() {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                (audioFocusRequest as? AudioFocusRequest)?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(audioFocusListener)
+            }
+        } catch (_: Exception) {
+        } finally {
+            hasAudioFocus = false
+            pausedByTransientFocus = false
+        }
+    }
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -122,6 +203,16 @@ class MusicPlaybackService : Service() {
                 dispatchMediaCmd("next")
                 return START_STICKY
             }
+            ACTION_LIKE -> {
+                dispatchMediaCmd("like")
+                return START_STICKY
+            }
+            ACTION_UPDATE_WIDGET_EXTRA -> {
+                currentLiked = intent.getBooleanExtra(EXTRA_LIKED, currentLiked)
+                currentLyric = intent.getStringExtra(EXTRA_LYRIC).orEmpty().take(120)
+                BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, isPlaying, currentLiked, currentLyric)
+                return START_STICKY
+            }
             ACTION_UPDATE_MEDIA -> {
                 val title = intent.getStringExtra(EXTRA_TITLE).orEmpty().trim()
                 val artist = intent.getStringExtra(EXTRA_ARTIST).orEmpty().trim()
@@ -131,10 +222,12 @@ class MusicPlaybackService : Service() {
                 if (title.isNotEmpty() && title != currentTitle) {
                     currentPositionMs = 0L
                     currentDurationMs = 0L
+                    currentLyric = ""
                 }
                 if (title.isNotEmpty()) currentTitle = title
                 currentArtist = artist
                 isPlaying = playing
+                if (playing) requestPlaybackAudioFocus()
 
                 if (artUrl.isNotEmpty() && artUrl != currentArtUrl) {
                     currentArtUrl = artUrl
@@ -153,6 +246,7 @@ class MusicPlaybackService : Service() {
                 currentPositionMs = if (pos >= 0L) pos else PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
                 if (dur > 0L) currentDurationMs = dur
                 isPlaying = playing
+                if (playing) requestPlaybackAudioFocus()
                 playbackSpeed = spd
                 updateMediaSessionState()
                 if (playChanged) refreshNotification()
@@ -241,17 +335,18 @@ class MusicPlaybackService : Service() {
     private fun refreshNotification() {
         val manager = getSystemService(NotificationManager::class.java)
         manager?.notify(NOTIFICATION_ID, buildNotification())
-        BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, isPlaying)
+        BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, isPlaying, currentLiked, currentLyric)
     }
 
     override fun onDestroy() {
+        abandonPlaybackAudioFocus()
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
         try {
             mediaSession.isActive = false
             mediaSession.release()
         } catch (_: Exception) {
         }
-        BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, false)
+        BreMusicWidgetProvider.updateAll(this, currentTitle, currentArtist, currentArtwork, false, currentLiked, "")
         artExecutor.shutdownNow()
         releaseWakeLock()
         releaseWifiLock()
@@ -377,15 +472,19 @@ class MusicPlaybackService : Service() {
         const val ACTION_PREV = "com.bremusic.app.ACTION_PREV"
         const val ACTION_PLAY_PAUSE = "com.bremusic.app.ACTION_PLAY_PAUSE"
         const val ACTION_NEXT = "com.bremusic.app.ACTION_NEXT"
+        const val ACTION_LIKE = "com.bremusic.app.ACTION_LIKE"
         const val ACTION_UPDATE_TITLE = "com.bremusic.app.ACTION_UPDATE_TITLE"
         const val ACTION_UPDATE_MEDIA = "com.bremusic.app.ACTION_UPDATE_MEDIA"
         const val ACTION_UPDATE_PLAYBACK = "com.bremusic.app.ACTION_UPDATE_PLAYBACK"
+        const val ACTION_UPDATE_WIDGET_EXTRA = "com.bremusic.app.ACTION_UPDATE_WIDGET_EXTRA"
         const val ACTION_MEDIA_CMD = "com.bremusic.app.ACTION_MEDIA_CMD"
         const val ACTION_APP_EXIT = "com.bremusic.app.ACTION_APP_EXIT"
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_ARTIST = "extra_artist"
         const val EXTRA_ART_URL = "extra_art_url"
         const val EXTRA_PLAYING = "extra_playing"
+        const val EXTRA_LIKED = "extra_liked"
+        const val EXTRA_LYRIC = "extra_lyric"
         const val EXTRA_POSITION_MS = "extra_position_ms"
         const val EXTRA_DURATION_MS = "extra_duration_ms"
         const val EXTRA_SPEED = "extra_speed"
@@ -424,6 +523,15 @@ class MusicPlaybackService : Service() {
                 putExtra(EXTRA_DURATION_MS, durationMs)
                 putExtra(EXTRA_PLAYING, isPlaying)
                 putExtra(EXTRA_SPEED, speed)
+            }
+            try { context.startService(intent) } catch (_: Exception) {}
+        }
+
+        fun updateWidgetExtra(context: Context, liked: Boolean, lyricLine: String) {
+            val intent = Intent(context, MusicPlaybackService::class.java).apply {
+                action = ACTION_UPDATE_WIDGET_EXTRA
+                putExtra(EXTRA_LIKED, liked)
+                putExtra(EXTRA_LYRIC, lyricLine)
             }
             try { context.startService(intent) } catch (_: Exception) {}
         }

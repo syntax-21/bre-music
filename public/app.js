@@ -132,8 +132,22 @@ const karaokeBtn = $('#lyrics-karaoke');
 if (karaokeBtn) karaokeBtn.addEventListener('click', toggleKaraoke);
 const lyricsTransBtn = $('#lyrics-trans-btn');
 if (lyricsTransBtn) lyricsTransBtn.addEventListener('click', () => openLanguageModal('lyrics'));
+const lyricsRomanBtn = $('#lyrics-roman-btn');
+if (lyricsRomanBtn) lyricsRomanBtn.addEventListener('click', toggleLyricsRoman);
+const lyricsLrcBtn = $('#lyrics-lrc-btn');
+if (lyricsLrcBtn) lyricsLrcBtn.addEventListener('click', importLocalLrcFile);
+const npVideoBtn = $('#np-video-btn');
+if (npVideoBtn) npVideoBtn.addEventListener('click', toggleVideoMode);
 const langToggleBtn = $('#lang-toggle');
 if (langToggleBtn) langToggleBtn.addEventListener('click', () => openLanguageModal('app'));
+const tbSetBtn = $('#tb-settings-btn');
+if (tbSetBtn) tbSetBtn.addEventListener('click', () => go('#/settings'));
+const tbRoomBtn = $('#tb-room-btn');
+if (tbRoomBtn) tbRoomBtn.addEventListener('click', openRoomModal);
+const roomOpenBtn = $('#room-banner-open');
+if (roomOpenBtn) roomOpenBtn.addEventListener('click', openRoomModal);
+const offGoBtn = $('#offline-go-btn');
+if (offGoBtn) offGoBtn.addEventListener('click', () => go('#/library/offline'));
 
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
@@ -215,9 +229,16 @@ applyStaticI18n();
 ensureActiveLanguage();
 renderNav();
 renderSideQueue();
+applyAccent();
 updateThemeIcon();
+updateOfflineBanner();
+if (window.BreAndroid && typeof window.BreAndroid.isExternalAudioConnected === 'function') {
+  try { Player._eqProfile = window.BreAndroid.isExternalAudioConnected() ? 'headset' : 'speaker'; } catch {}
+}
 applyEqualizer();
 syncVisualizerState();
+if (typeof updateLyricsRomanButton === 'function') updateLyricsRomanButton();
+if (typeof RoomSync !== 'undefined') RoomSync.updateUI();
 initMobileGestures();
 const pwaBtn = $('#pwa-install-btn');
 if (pwaBtn) pwaBtn.addEventListener('click', triggerPwaInstall);

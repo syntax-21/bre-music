@@ -127,12 +127,53 @@ function bindSearchChrome(view, q, filter) {
   });
   if (bar && input) {
     bar.addEventListener('click', (e) => {
-      if (e.target && e.target.closest('#search-clear')) return;
+      if (e.target && e.target.closest('#search-clear, #search-voice')) return;
       input.focus();
       if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
         try { window.BreAndroid.showKeyboard(); } catch {}
       }
     });
+  }
+  const voiceBtn = $('#search-voice', view);
+  if (voiceBtn && input) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) voiceBtn.style.display = 'none';
+    else {
+      voiceBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (voiceBtn._rec) {
+          try { voiceBtn._rec.stop(); } catch {}
+          return;
+        }
+        try {
+          const rec = new SR();
+          rec.lang = intlLocale();
+          rec.interimResults = false;
+          rec.maxAlternatives = 1;
+          voiceBtn._rec = rec;
+          voiceBtn.classList.add('listening');
+          toast(t('voice_listening'));
+          rec.onresult = (ev) => {
+            const spoken = ev.results && ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript;
+            if (spoken && spoken.trim()) {
+              input.value = spoken.trim();
+              syncClear();
+              submitSearch();
+            }
+          };
+          rec.onerror = () => { toast(t('voice_unsupported')); };
+          rec.onend = () => {
+            voiceBtn._rec = null;
+            voiceBtn.classList.remove('listening');
+          };
+          rec.start();
+        } catch {
+          voiceBtn._rec = null;
+          voiceBtn.classList.remove('listening');
+          toast(t('voice_unsupported'));
+        }
+      });
+    }
   }
   if (!q && input) {
     input.focus();
@@ -209,7 +250,7 @@ async function viewSearch(view, q = '', filter = null, isStale = () => false) {
   const hist = !q ? Library.history.slice(0, 6) : [];
   view.innerHTML = `
     ${q ? '' : `<div class="page-title">${esc(t('nav_search'))}</div>`}
-    <form id="search-form" class="search-bar${q ? ' has-q' : ''}" action="javascript:void(0)">${icon('i-search', 'ic search-ic')}<input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="${esc(t('search_placeholder'))}" value="${esc(q)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="search-clear" id="search-clear" title="${esc(t('clear'))}">${icon('i-x')}</button></form>
+    <form id="search-form" class="search-bar${q ? ' has-q' : ''}" action="javascript:void(0)">${icon('i-search', 'ic search-ic')}<input id="search-input" type="search" inputmode="search" enterkeyhint="search" placeholder="${esc(t('search_placeholder'))}" value="${esc(q)}" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button type="button" class="search-voice" id="search-voice" title="${esc(t('voice_search'))}">${icon('i-mic')}</button><button type="button" class="search-clear" id="search-clear" title="${esc(t('clear'))}">${icon('i-x')}</button></form>
     <div class="suggest" id="suggest"></div>
     ${q ? `<div class="search-chips">${filters.map((f) => `<button type="button" class="chip ${((filter || 'all') === f) ? 'active' : ''}" data-f="${f}">${esc(t(f))}</button>`).join('')}</div>` : recentSearchHTML()}
     <div id="search-results">${q

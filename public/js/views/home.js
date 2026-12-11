@@ -7,7 +7,17 @@ async function viewHome(view, isStale = () => false) {
   const h = now.getHours();
   const greet = h < 11 ? t('good_morning') : h < 16 ? t('good_afternoon') : t('good_evening');
   applyTint(greet);
-  const d = await api('/api/home');
+  let d = { sections: [] };
+  let isOfflineHome = false;
+  try {
+    d = await api('/api/home');
+  } catch (err) {
+    if (navigator.onLine === false || (err && err.status === 503)) {
+      isOfflineHome = true;
+    } else {
+      throw err;
+    }
+  }
   if (isStale()) return;
   const hist = Library.history.slice(0, 16);
   const favs = Library.favorites.slice(0, 12);
@@ -21,7 +31,10 @@ async function viewHome(view, isStale = () => false) {
   const showInstall = !!_deferredInstallPrompt;
   const showHomeVol = typeof hasNativeVolume === 'function' && hasNativeVolume();
   const volIc = typeof volumeIconId === 'function' ? volumeIconId(Number(store.get('vol', 100)) || 0, Player.muted) : 'i-volume';
-  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(greet)}</h1></div><div class="hello-actions"><button type="button" id="home-install-btn" class="pwa-install-btn${showInstall ? '' : ' hidden'}" title="${esc(t('install'))}">${icon('i-download')}<span>${esc(t('install'))}</span></button>${showHomeVol ? `<button type="button" id="home-vol-btn" class="tb-btn${Player.muted ? ' on' : ''}" title="${esc(t('volume'))}"><svg class="ic vol-ic"><use href="#${volIc}"/></svg></button>` : ''}<button type="button" id="home-lang-btn" class="tb-lang-btn" title="${esc(t('choose_language'))}">${icon('i-globe')}<span id="home-lang-code">${esc(shortLang)}</span></button><button type="button" id="home-theme-btn" class="tb-btn" title="${esc(t('toggle_theme'))}"><svg class="ic" id="home-theme-ic"><use href="${themeHref}"/></svg></button></div></div>`;
+  let html = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(greet)}</h1></div><div class="hello-actions"><button type="button" id="home-install-btn" class="pwa-install-btn${showInstall ? '' : ' hidden'}" title="${esc(t('install'))}">${icon('i-download')}<span>${esc(t('install'))}</span></button>${showHomeVol ? `<button type="button" id="home-vol-btn" class="tb-btn${Player.muted ? ' on' : ''}" title="${esc(t('volume'))}"><svg class="ic vol-ic"><use href="#${volIc}"/></svg></button>` : ''}<button type="button" id="home-lang-btn" class="tb-lang-btn" title="${esc(t('choose_language'))}">${icon('i-globe')}<span id="home-lang-code">${esc(shortLang)}</span></button><button type="button" id="home-settings-btn" class="tb-btn" title="${esc(t('settings'))}">${icon('i-settings')}</button><button type="button" id="home-theme-btn" class="tb-btn" title="${esc(t('toggle_theme'))}"><svg class="ic" id="home-theme-ic"><use href="${themeHref}"/></svg></button></div></div>`;
+  if (isOfflineHome) {
+    html += `<div class="shelf">${emptyHTML(esc(t('offline_banner')), esc(t('no_offline_sub')), { label: esc(t('open_offline')), go: '#/library/offline', ic: 'i-wifi-off' })}</div>`;
+  }
   if (hist.length) {
     // Spotify-style: simple track rows (thumbnail + title + artist), no duration
     html += `<div class="shelf recent-shelf"><div class="shelf-title">${esc(t('recently_played'))}</div>
@@ -55,11 +68,13 @@ async function viewHome(view, isStale = () => false) {
   if (hVol) hVol.addEventListener('click', openVolumeModal);
   const hLang = $('#home-lang-btn', view);
   if (hLang) hLang.addEventListener('click', () => openLanguageModal('app'));
+  const hSet = $('#home-settings-btn', view);
+  if (hSet) hSet.addEventListener('click', () => go('#/settings'));
   const hTheme = $('#home-theme-btn', view);
   if (hTheme) hTheme.addEventListener('click', toggleTheme);
   bindItems(view);
   $$('[data-pl]', view).forEach((el) => el.addEventListener('click', () => go(`#/localpl/${el.dataset.pl}`)));
-  loadMixForYou(isStale);
+  if (!isOfflineHome) loadMixForYou(isStale);
 }
 
 /* "Mix for you" — personalized-feel shelf built from your listening history (no account needed) */
@@ -100,8 +115,17 @@ async function viewCharts(view, isStale = () => false) {
       body += shelfHTML(sec);
     }
   });
-  view.innerHTML = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(t('nav_charts'))}</h1></div></div>`
+  const curReg = currentRegion();
+  view.innerHTML = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(t('nav_charts'))}</h1></div>
+    <div class="hello-actions"><select id="charts-region" class="region-sel" aria-label="${esc(t('region_label'))}">
+      ${REGIONS.map((r) => `<option value="${r.code}"${r.code === curReg ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}
+    </select></div></div>`
     + (body || emptyHTML(esc(t('no_charts')), esc(t('try_again_moment')), { label: esc(t('retry')), go: '#/charts', ic: 'i-chart' }));
+  const regSel = $('#charts-region', view);
+  if (regSel) regSel.addEventListener('change', (e) => {
+    setRegion(e.target.value);
+    viewCharts(view, isStale);
+  });
   bindItems(view);
 }
 
@@ -163,7 +187,13 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   if (d.tracks.length) {
     const headerArtist = (h.artists && h.artists[0] && h.artists[0].name) || h.strapline || '';
     const headerArtistId = (h.artists && h.artists[0] && h.artists[0].browseId) || '';
-    html += `${trackHeadHTML()}<div class="track-list">${d.tracks.map((tr, i) => {
+    if (kind === 'podcast') {
+      html += `<div class="chip-row" id="pod-filter-row" style="margin:12px 0 8px">
+        <button type="button" class="chip active" data-pf="all">${esc(t('all'))} (${d.tracks.length})</button>
+        <button type="button" class="chip" data-pf="unplayed">${esc(t('podcast_unplayed'))}</button>
+      </div>`;
+    }
+    html += `${trackHeadHTML()}<div class="track-list" id="br-track-list">${d.tracks.map((tr, i) => {
       const fromArr = (tr.artists || []).map((a) => a.name).filter(Boolean).join(', ');
       const artist = tr.artist || fromArr || headerArtist;
       return trackRowHTML({
@@ -180,6 +210,16 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
   view.innerHTML = html || emptyHTML(esc(t('nothing_here')), esc(t('nothing_here_sub')), { label: esc(t('go_home')), go: '#/home', ic: 'i-note' });
   const toSongs = () => d.tracks.map((tr) => ({ ...songFromItem(tr), thumbnail: tr.thumbnail || h.thumbnail }));
   bindItems(view, kind !== 'artist' && d.tracks.length ? { queue: toSongs(), name: h.title || '' } : undefined);
+  $$('#pod-filter-row .chip', view).forEach((ch) => ch.addEventListener('click', () => {
+    $$('#pod-filter-row .chip', view).forEach((x) => x.classList.toggle('active', x === ch));
+    const onlyUnplayed = ch.dataset.pf === 'unplayed';
+    $$('#br-track-list .track', view).forEach((row) => {
+      try {
+        const it = JSON.parse(row.dataset.item || '{}');
+        row.style.display = onlyUnplayed && Library.isPodDone(it.videoId) ? 'none' : '';
+      } catch {}
+    });
+  }));
   const bp = $('#br-play');
   if (bp) bp.addEventListener('click', () => { const q = toSongs(); playSong(q[0], q, 0, h.title || ''); });
   const bs = $('#br-shuffle');

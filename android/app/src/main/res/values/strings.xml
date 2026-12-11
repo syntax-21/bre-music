@@ -14,4 +14,8 @@
     <string name="update_notif_title">Pembaruan Bre Music tersedia</string>
     <string name="update_notif_text">Versi v%1$s tersedia (saat ini v%2$s). Ketuk untuk memperbarui.</string>
     <string name="widget_idle">Ketuk untuk membuka Bre Music</string>
+    <string name="shortcut_search">Cari Lagu</string>
+    <string name="shortcut_favorites">Lagu Disukai</string>
+    <string name="shortcut_offline">Lagu Offline</string>
+    <string name="shortcut_podcasts">Podcast</string>
 </resources>

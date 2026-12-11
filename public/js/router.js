@@ -181,6 +181,12 @@ async function route() {
     }
     else if (parts[0] === 'localpl') { setActiveNav('library'); viewLocalPlaylist(view, parts[1]); }
     else if (parts[0] === 'sharepl' && parts[1]) { setActiveNav('library'); viewSharedPlaylist(view, parts[1]); }
+    else if (parts[0] === 'settings') { setActiveNav(''); await viewSettings(view, isStale); }
+    else if (parts[0] === 'room' && parts[1]) {
+      setActiveNav('home');
+      await viewHome(view, isStale);
+      if (!isStale() && typeof RoomSync !== 'undefined') RoomSync.joinFromRoute(parts[1]);
+    }
     else if (parts[0] === 'song' && parts[1]) { setActiveNav('home'); await viewHome(view, isStale); if (!isStale()) openSharedSong(parts[1]); }
     else {
       view.innerHTML = emptyHTML(esc(t('page_not_found')), esc(t('page_not_found_sub')), { label: esc(t('go_home')), go: '#/home', ic: 'i-search' });
@@ -188,7 +194,11 @@ async function route() {
     }
   } catch (e) {
     if (isStale()) return;
-    view.innerHTML = emptyHTML(esc(t('failed_to_load')), esc(e.message || t('try_again_moment')), { label: esc(t('retry')), act: 'reload', ic: 'i-note' });
+    if (navigator.onLine === false || (e && e.status === 503)) {
+      view.innerHTML = emptyHTML(esc(t('offline_banner')), esc(t('no_offline_sub')), { label: esc(t('open_offline')), go: '#/library/offline', ic: 'i-wifi-off' });
+    } else {
+      view.innerHTML = emptyHTML(esc(t('failed_to_load')), esc(e.message || t('try_again_moment')), { label: esc(t('retry')), act: 'reload', ic: 'i-note' });
+    }
     bindEmptyCtas(view);
   }
   if (!isStale()) view.classList.add('view-enter');

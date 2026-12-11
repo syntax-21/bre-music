@@ -3,7 +3,114 @@
 /* ================= lyrics + translation ================= */
 let lyricsReqId = 0; // guard against out-of-order responses on fast skips
 let lyricsTransReqId = 0;
+let lyricsRomanReqId = 0;
 let _lyricsTranslating = false;
+let _lyricsRomanizing = false;
+const NON_LATIN_LYRIC_RE = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u0370-\u03ff\u0590-\u05ff]/;
+
+function updateLyricsRomanButton() {
+  const btn = $('#lyrics-roman-btn');
+  if (!btn) return;
+  btn.classList.toggle('on', !!Player.lyricsRoman);
+  const sp = btn.querySelector('span');
+  if (sp) sp.textContent = _lyricsRomanizing ? '…' : 'Aa';
+  const lrcBtn = $('#lyrics-lrc-btn');
+  if (lrcBtn) lrcBtn.classList.toggle('hidden', !isOfflineSong());
+}
+function toggleLyricsRoman() {
+  Player.lyricsRoman = !Player.lyricsRoman;
+  store.set('lyrics_rm', Player.lyricsRoman);
+  updateLyricsRomanButton();
+  if (Player.lyricsRoman) romanizeActiveLyrics();
+  else renderLyrics();
+  toast(Player.lyricsRoman ? `${t('romanize_lyrics')}: ${t('on')}` : `${t('romanize_lyrics')}: ${t('off')}`);
+}
+async function romanizeActiveLyrics() {
+  const L = Player.lyrics;
+  if (!Player.lyricsRoman || (!L.lines.length && !L.plain)) {
+    updateLyricsRomanButton();
+    return;
+  }
+  if (L.romanizedLines || L.romanizedPlain) {
+    updateLyricsRomanButton();
+    renderLyrics();
+    return;
+  }
+  const srcLines = L.lines.length
+    ? L.lines.map((l) => l.text || '')
+    : String(L.plain || '').split('\n');
+  if (!srcLines.some((s) => NON_LATIN_LYRIC_RE.test(s))) {
+    updateLyricsRomanButton();
+    return;
+  }
+  const myReq = ++lyricsRomanReqId;
+  const songId = Player.current && Player.current.videoId;
+  _lyricsRomanizing = true;
+  updateLyricsRomanButton();
+  try {
+    const r = await fetch('/api/romanize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lines: srcLines }),
+    });
+    if (!r.ok) throw new Error('romanize failed');
+    const j = await r.json();
+    if (myReq !== lyricsRomanReqId) return;
+    if (songId && Player.current && Player.current.videoId !== songId) return;
+    if (Array.isArray(j.romanized)) {
+      if (L.lines.length) L.romanizedLines = j.romanized;
+      else L.romanizedPlain = j.romanized;
+      if (songId && typeof OfflineDB !== 'undefined' && OfflineDB.putLyrics) {
+        OfflineDB.putLyrics({ id: songId, synced: L.synced, plain: L.plain, source: L.source, romanizedLines: L.romanizedLines, romanizedPlain: L.romanizedPlain });
+      }
+    }
+  } catch {}
+  finally {
+    if (myReq === lyricsRomanReqId) {
+      _lyricsRomanizing = false;
+      updateLyricsRomanButton();
+      renderLyrics();
+    }
+  }
+}
+function importLocalLrcFile() {
+  const cur = Player.current;
+  if (!cur || !cur.videoId) { toast(t('play_song_first')); return; }
+  const inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = '.lrc,.txt,text/plain';
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const txt = String(reader.result || '').trim();
+      if (!txt) return;
+      const lines = parseLRC(txt);
+      const isSynced = lines.length > 0;
+      Player.lyrics = {
+        synced: isSynced ? txt : null,
+        plain: isSynced ? null : txt,
+        source: 'Local .LRC',
+        lines,
+        translatedLines: null,
+        translatedPlain: null,
+        translatedLang: '',
+        romanizedLines: null,
+        romanizedPlain: null,
+      };
+      if (typeof OfflineDB !== 'undefined' && OfflineDB.putLyrics) {
+        await OfflineDB.putLyrics({ id: cur.videoId, synced: Player.lyrics.synced, plain: Player.lyrics.plain, source: 'Local .LRC' });
+      }
+      renderLyrics();
+      if (Player.lyricsRoman) romanizeActiveLyrics();
+      if (Player.lyricsLang) translateActiveLyrics();
+      toast('Lirik .LRC berhasil dimuat');
+    };
+    reader.readAsText(f);
+  };
+  inp.click();
+}
 
 function updateLyricsTransButton() {
   const btn = $('#lyrics-trans-btn');
@@ -147,6 +254,29 @@ async function loadLyrics(song, { silent = false, customTitle = null, customArti
   if (!silent && (isManual || (!Player.lyrics.synced && !Player.lyrics.plain))) {
     $('#lyrics-container').innerHTML = `<div class="lyrics-empty">${esc(t('looking_lyrics'))}</div>`;
   }
+  // Check IndexedDB lyrics cache first (works completely offline & speeds up replay)
+  if (!isManual && !isDurationRetry && songVid && typeof OfflineDB !== 'undefined' && OfflineDB.getLyrics) {
+    const cached = await OfflineDB.getLyrics(songVid);
+    if (myReq !== lyricsReqId) return;
+    if (songVid && Player.current && Player.current.videoId !== songVid) return;
+    if (cached && (cached.synced || cached.plain)) {
+      Player.lyrics = {
+        synced: cached.synced || null,
+        plain: cached.plain || null,
+        source: cached.source || 'Cache',
+        lines: cached.synced ? parseLRC(cached.synced) : [],
+        translatedLines: null,
+        translatedPlain: null,
+        translatedLang: '',
+        romanizedLines: cached.romanizedLines || null,
+        romanizedPlain: cached.romanizedPlain || null,
+      };
+      renderLyrics();
+      if (Player.lyricsRoman) romanizeActiveLyrics();
+      if (Player.lyricsLang) translateActiveLyrics();
+      return;
+    }
+  }
   try {
     const qs = `title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}&duration=${durationSec}` +
       (isManual || isOff ? '' : `&browseId=${encodeURIComponent(validBrowseId)}&videoId=${encodeURIComponent(songVid || '')}`);
@@ -157,15 +287,21 @@ async function loadLyrics(song, { silent = false, customTitle = null, customArti
     if (!isManual && !isDurationRetry && Player.lyrics.synced && !d.synced) return;
     // On duration retry, only replace if the new query actually found lyrics (or if previous was empty)
     if (isDurationRetry && !d.synced && !d.plain && (Player.lyrics.synced || Player.lyrics.plain)) return;
-    Player.lyrics = { ...d, lines: d.synced ? parseLRC(d.synced) : [], translatedLines: null, translatedPlain: null, translatedLang: '' };
+    Player.lyrics = { ...d, lines: d.synced ? parseLRC(d.synced) : [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null };
+    if (songVid && (d.synced || d.plain) && typeof OfflineDB !== 'undefined' && OfflineDB.putLyrics) {
+      OfflineDB.putLyrics({ id: songVid, synced: d.synced || null, plain: d.plain || null, source: d.source || null });
+    }
   } catch {
     if (myReq !== lyricsReqId) return;
     if (songVid && Player.current && Player.current.videoId !== songVid) return;
     if (isManual || (!Player.lyrics.synced && !Player.lyrics.plain)) {
-      Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '' };
+      Player.lyrics = { synced: null, plain: null, source: null, lines: [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null };
     }
   }
   renderLyrics();
+  if (Player.lyricsRoman && (Player.lyrics.lines.length || Player.lyrics.plain)) {
+    romanizeActiveLyrics();
+  }
   if (Player.lyricsLang && (Player.lyrics.lines.length || Player.lyrics.plain)) {
     translateActiveLyrics();
   }
@@ -259,25 +395,32 @@ function renderLyrics() {
   const src = $('#lyrics-source');
   const L = Player.lyrics;
   const hasTr = !!(Player.lyricsLang && L.translatedLang === Player.lyricsLang);
+  const hasRm = !!(Player.lyricsRoman && (L.romanizedLines || L.romanizedPlain));
+  updateLyricsRomanButton();
   if (L.lines.length) {
     c.innerHTML = L.lines.map((l, i) => {
+      const orig = String(l.text || '').trim();
+      const rm = hasRm && L.romanizedLines && L.romanizedLines[i] ? String(L.romanizedLines[i]).trim() : '';
+      const showRm = rm && rm.toLowerCase() !== orig.toLowerCase();
       const tr = hasTr && L.translatedLines && L.translatedLines[i] ? String(L.translatedLines[i]).trim() : '';
-      const showTr = tr && tr.toLowerCase() !== String(l.text || '').trim().toLowerCase();
-      return `<div class="lyric-line" data-i="${i}" data-t="${l.t}"><span class="lyric-orig">${esc(l.text) || '♪'}</span>${showTr ? `<span class="lyric-tr">${esc(tr)}</span>` : ''}</div>`;
+      const showTr = tr && tr.toLowerCase() !== orig.toLowerCase();
+      return `<div class="lyric-line" data-i="${i}" data-t="${l.t}"><span class="lyric-orig">${esc(l.text) || '♪'}</span>${showRm ? `<span class="lyric-rm">${esc(rm)}</span>` : ''}${showTr ? `<span class="lyric-tr">${esc(tr)}</span>` : ''}</div>`;
     }).join('');
     $$('.lyric-line', c).forEach((el) => el.addEventListener('click', () => {
       activeSeekTo(Math.max(0, parseFloat(el.dataset.t) - getLyricsOffset()));
       userPlay();
     }));
   } else if (L.plain) {
-    if (hasTr && Array.isArray(L.translatedPlain)) {
+    if ((hasTr && Array.isArray(L.translatedPlain)) || (hasRm && Array.isArray(L.romanizedPlain))) {
       const origLines = String(L.plain).split('\n');
       c.innerHTML = `<div class="lyric-plain">${origLines.map((orig, i) => {
         const clean = orig.trim();
         if (!clean) return '<div class="lyric-plain-gap"></div>';
-        const tr = String(L.translatedPlain[i] || '').trim();
+        const rm = hasRm && Array.isArray(L.romanizedPlain) ? String(L.romanizedPlain[i] || '').trim() : '';
+        const showRm = rm && rm.toLowerCase() !== clean.toLowerCase();
+        const tr = hasTr && Array.isArray(L.translatedPlain) ? String(L.translatedPlain[i] || '').trim() : '';
         const showTr = tr && tr.toLowerCase() !== clean.toLowerCase();
-        return `<div class="lyric-plain-row"><span class="lyric-plain-orig">${esc(clean)}</span>${showTr ? `<span class="lyric-plain-tr">${esc(tr)}</span>` : ''}</div>`;
+        return `<div class="lyric-plain-row"><span class="lyric-plain-orig">${esc(clean)}</span>${showRm ? `<span class="lyric-plain-rm">${esc(rm)}</span>` : ''}${showTr ? `<span class="lyric-plain-tr">${esc(tr)}</span>` : ''}</div>`;
       }).join('')}</div>`;
     } else {
       c.innerHTML = `<div class="lyric-plain">${esc(L.plain)}</div>`;
@@ -357,6 +500,7 @@ function updateLyricHighlight(cur) {
   const preview = tr && tr.toLowerCase() !== line.toLowerCase() ? `${line} — ${tr}` : line;
   $('#np-lyric-preview').textContent = preview;
   syncFloatLyric(preview);
+  if (typeof syncWidgetExtra === 'function') syncWidgetExtra(line);
   if (typeof syncDrivingLyrics === 'function') syncDrivingLyrics();
 }
 

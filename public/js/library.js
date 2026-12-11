@@ -67,33 +67,122 @@ const Library = {
     let h = this.history.filter((s) => s.videoId !== song.videoId);
     h.unshift({ ...song, playedAt: Date.now() });
     store.set('hist', h.slice(0, 100));
-    // play stats (local scrobble)
+    // play stats (local scrobble + period log)
+    const now = Date.now();
     const st = store.get('stats', {});
     const k = song.videoId;
     if (!st[k]) st[k] = { title: song.title, artist: song.artist || '', thumbnail: song.thumbnail, plays: 0, secs: 0, last: 0 };
-    st[k].plays++; st[k].last = Date.now();
+    st[k].plays++; st[k].last = now;
     st[k].title = song.title; st[k].thumbnail = song.thumbnail;
     store.set('stats', st);
+    const log = store.get('playlog', []);
+    log.unshift({ v: k, t: song.title || '', a: song.artist || '', th: song.thumbnail || '', ts: now, s: 0 });
+    store.set('playlog', log.slice(0, 2000));
   },
   get stats() { return store.get('stats', {}); },
+  get playlog() { return store.get('playlog', []); },
   addListenTime(videoId, secs) {
     const st = store.get('stats', {});
     if (st[videoId]) { st[videoId].secs += secs; store.set('stats', st); }
+    const log = store.get('playlog', []);
+    if (log[0] && log[0].v === videoId) {
+      log[0].s = Math.round(((Number(log[0].s) || 0) + secs) * 10) / 10;
+      store.set('playlog', log);
+    }
+  },
+  /* ---- Podcast finished markers ---- */
+  get podDone() { return store.get('poddone', {}); },
+  isPodDone(vid) { return !!(vid && this.podDone[vid]); },
+  markPodDone(vid, done = true) {
+    if (!vid) return;
+    const m = { ...this.podDone };
+    if (done) m[vid] = Date.now();
+    else delete m[vid];
+    const keys = Object.keys(m);
+    if (keys.length > 500) keys.slice(0, keys.length - 500).forEach((k) => delete m[k]);
+    store.set('poddone', m);
+  },
+  /* ---- Radio Blacklist (songs & artists) ---- */
+  get blacklist() {
+    const b = store.get('blacklist', null);
+    return (b && typeof b === 'object') ? { songs: Array.isArray(b.songs) ? b.songs : [], artists: Array.isArray(b.artists) ? b.artists : [] } : { songs: [], artists: [] };
+  },
+  blockSong(song) {
+    if (!song || !song.videoId) return;
+    const bl = this.blacklist;
+    if (!bl.songs.some((x) => x.videoId === song.videoId)) {
+      bl.songs.unshift({ videoId: song.videoId, title: song.title || '', artist: song.artist || '' });
+      bl.songs = bl.songs.slice(0, 300);
+      store.set('blacklist', bl);
+    }
+  },
+  blockArtist(artistName) {
+    const clean = String(artistName || '').split(',')[0].trim();
+    if (!clean) return;
+    const bl = this.blacklist;
+    if (!bl.artists.some((a) => a.toLowerCase() === clean.toLowerCase())) {
+      bl.artists.unshift(clean);
+      bl.artists = bl.artists.slice(0, 150);
+      store.set('blacklist', bl);
+    }
+  },
+  unblockSong(videoId) {
+    const bl = this.blacklist;
+    bl.songs = bl.songs.filter((x) => x.videoId !== videoId);
+    store.set('blacklist', bl);
+  },
+  unblockArtist(name) {
+    const bl = this.blacklist;
+    bl.artists = bl.artists.filter((a) => a.toLowerCase() !== String(name || '').toLowerCase());
+    store.set('blacklist', bl);
+  },
+  isBlocked(song) {
+    if (!song) return false;
+    const bl = this.blacklist;
+    if (song.videoId && bl.songs.some((x) => x.videoId === song.videoId)) return true;
+    const art = String(song.artist || song.subtitle || '').toLowerCase();
+    if (art && bl.artists.some((a) => art.includes(a.toLowerCase()))) return true;
+    return false;
+  },
+  /* ---- Playlist helpers ---- */
+  dedupePlaylist(pid) {
+    const pls = this.playlists;
+    const pl = pls.find((p) => p.id === pid);
+    if (!pl) return 0;
+    const seen = new Set();
+    const before = pl.tracks.length;
+    pl.tracks = pl.tracks.filter((tr) => {
+      if (!tr || !tr.videoId || seen.has(tr.videoId)) return false;
+      seen.add(tr.videoId);
+      return true;
+    });
+    store.set('pls', pls);
+    return before - pl.tracks.length;
+  },
+  saveQueueAsPlaylist(name, tracks) {
+    const list = (tracks || []).filter((s) => s && s.videoId && !s._offlineId);
+    if (!list.length) return null;
+    const pl = this.createPlaylist(name || `Queue ${new Date().toLocaleDateString()}`);
+    list.forEach((s) => this.addToPlaylist(pl.id, s));
+    return pl;
   },
 };
 
-/* ================= Offline Local Audio (IndexedDB) + Dual Engine + Android Media Bridge ================= */
+/* ================= Offline Local Audio + Lyrics Cache (IndexedDB v2) ================= */
 const OfflineDB = {
   _dbp: null,
   open() {
     if (this._dbp) return this._dbp;
     this._dbp = new Promise((resolve, reject) => {
       if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
-      const req = indexedDB.open('bre_music_offline_v1', 1);
+      const req = indexedDB.open('bre_music_offline_v1', 2);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains('tracks')) {
           db.createObjectStore('tracks', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('lyrics_cache')) {
+          db.createObjectStore('lyrics_cache', { keyPath: 'id' });
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -136,6 +225,55 @@ const OfflineDB = {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
+  },
+  async getLyrics(id) {
+    if (!id) return null;
+    try {
+      const db = await this.open();
+      return await new Promise((resolve) => {
+        const tx = db.transaction('lyrics_cache', 'readonly');
+        const req = tx.objectStore('lyrics_cache').get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch { return null; }
+  },
+  async putLyrics(rec) {
+    if (!rec || !rec.id) return;
+    try {
+      const db = await this.open();
+      await new Promise((resolve) => {
+        const tx = db.transaction('lyrics_cache', 'readwrite');
+        tx.objectStore('lyrics_cache').put({ ...rec, savedAt: Date.now() });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch {}
+  },
+  async clearLyricsCache() {
+    try {
+      const db = await this.open();
+      await new Promise((resolve) => {
+        const tx = db.transaction('lyrics_cache', 'readwrite');
+        tx.objectStore('lyrics_cache').clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    } catch {}
+  },
+  async storageStats() {
+    try {
+      const tracks = await this.list();
+      const totalBytes = tracks.reduce((sum, x) => sum + (Number(x.size) || 0), 0);
+      const db = await this.open();
+      const lyricsCount = await new Promise((resolve) => {
+        const tx = db.transaction('lyrics_cache', 'readonly');
+        const req = tx.objectStore('lyrics_cache').count();
+        req.onsuccess = () => resolve(Number(req.result) || 0);
+        req.onerror = () => resolve(0);
+      });
+      return { trackCount: tracks.length, totalBytes, lyricsCount };
+    } catch { return { trackCount: 0, totalBytes: 0, lyricsCount: 0 }; }
   },
 };
 
