@@ -179,7 +179,7 @@ function applyBackupPayload(d) {
   if (d.lrc_off && typeof d.lrc_off === 'object' && !Array.isArray(d.lrc_off)) store.set('lrc_off', d.lrc_off);
   if (d.settings && typeof d.settings === 'object') {
     if (d.settings.theme === 'light' || d.settings.theme === 'dark' || d.settings.theme === 'amoled') {
-      setTheme(d.settings.theme);
+      setTheme(d.settings.theme === 'light' ? 'light' : 'dark');
     }
     if (typeof d.settings.accent === 'string') applyAccent(d.settings.accent);
     if (typeof d.settings.region === 'string') setRegion(d.settings.region);
