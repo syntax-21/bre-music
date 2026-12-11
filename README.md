@@ -51,7 +51,7 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 ### Library, Personalization, Social & True Offline
 - **True Offline Mode:** *Network-First with Cache Fallback* Service Worker (`public/sw.js`) and Android WebView cache fallback allow opening the app and playing `IndexedDB` local tracks (`MP3`, `M4A`, `WAV`, `OGG`, `FLAC`, ID3v2 tags & cover art) without an internet connection.
 - **Voice Search** (Web Speech API), in-playlist search & sorting, duplicate track removal, and mobile swipe gestures on track rows (swipe right = *Play Next*, swipe left = *Favorite*).
-- **Themes & Settings (`#/settings`):** Dark, **AMOLED Pure Black**, and Light themes, customizable accent colors including **Dynamic Cover Accent**, storage usage inspector, and connection status.
+- **Themes & Settings (`#/settings`):** Dark (AMOLED-friendly) and Light themes, customizable accent colors including **Dynamic Cover Accent**, regional Charts & Home catalog switcher, storage usage inspector, and connection status.
 - **Accountless Device Sync & Listening Room:** Transfer libraries & settings across devices via one-time **6-Digit Code & QR Code** (10-minute TTL), or host/join a real-time **Listening Room (Jam Session)** with a shared guest queue.
 - Public link import from Spotify (`playlist`, `album`, `track`) and YouTube/YouTube Music, local playlists with custom covers, shareable playlist links (`#/sharepl/...`), period-filtered listening stats (**7 Days / 30 Days / All Time** + peak listening hour + **Bre Recap / Bre Wrapped** PNG export), and JSON Backup/Restore v3.
 
@@ -61,7 +61,7 @@ This is an independent project and is not affiliated with YouTube, Google, or Sp
 - **Local Phone Music Scanner (`MediaStore`):** scan and batch-import local audio files from device storage into the Offline tab (runtime permission requested only on demand).
 - **Home Screen Widget & App Shortcuts:** upgraded widget with Like toggle (♥) and active synced lyric line, plus launcher long-press shortcuts (*Search*, *Liked Songs*, *Offline*, *Podcasts*).
 - Native Android media volume control (`AudioManager.STREAM_MUSIC`), automatic **Headset/Bluetooth EQ profile switching** (`AudioDeviceCallback`), and origin-guarded `BreAndroidBridge` (`isTrustedOrigin()` enforced on all 20 methods).
-- Dark/AMOLED/Light theme synced with Android system status and navigation bars, in-app GitHub Releases updater (`AppUpdater` + `UpdateNotifier`), and optional Turso device registration + Telegram alerts.
+- Dark and Light themes synced with Android system status and navigation bars, in-app GitHub Releases updater (`AppUpdater` + `UpdateNotifier`), and optional Turso device registration + Telegram alerts.
 
 ---
 
@@ -153,7 +153,7 @@ If the secrets are not set, the workflow falls back to building a Debug APK with
 | `Shift` + `→` | Next track |
 | `Shift` + `←` | Previous track |
 | `Esc` | Close Driving Mode / Modal / Now Playing |
-| `L` | Cycle Dark / AMOLED / Light theme |
+| `L` | Toggle Dark / Light theme |
 | `M` | Mute / Unmute |
 | `P` | Toggle Floating Widget |
 
