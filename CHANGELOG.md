@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.2.0
+Pembaruan besar lintas Web, PWA, Backend, dan Android APK: mode offline sejati, personalisasi tampilan, pengalaman lirik & video, sinkronisasi tanpa akun, Listening Room, serta peningkatan audio & integrasi native Android.
+
+- Mode Offline & Quick Wins: Service Worker *Network-First with Cache Fallback* (bebas 404 & bebas cache basi) + fallback cache otomatis WebView Android agar tab lagu Offline tetap terbuka tanpa sinyal; upgrade Sleep Timer (Akhir lagu ini, fade-out halus 5 detik, badge hitung mundur); pencarian, sortir, hapus duplikat di Playlist & Favorit, tombol *Simpan Antrian jadi Playlist*; serta pencarian suara (Voice Search).
+- Musik, Lirik & Statistik: Romanisasi/transliterasi lirik (Romaji/Hangul/Pinyin/Arab/dll.), cache lirik di IndexedDB, impor file `.lrc` lokal untuk lagu offline; saklar **Audio / Video (MV)** tanpa memutus suara; Equalizer 5-band manual + Bass Boost + 3D Virtualizer + Loudness Boost + profil otomatis Speaker vs Headset/BT (+ Web Audio EQ untuk lagu offline di browser); serta Statistik periode (7 Hari / 30 Hari / Semua Waktu), jam mendengarkan favorit, dan kartu Rekap.
+- Sosial & Sinkronisasi Tanpa Akun: Transfer koleksi & pengaturan antar perangkat lewat **Kode 6 Digit & QR Code** (berlaku 10 menit, sekali pakai); serta **Listening Room / Dengar Bareng** sinkron waktu nyata dengan antrian tamu.
+- UI & Personalisasi: Tema **AMOLED Hitam Murni**, pemilih warna aksen (termasuk **Dinamis mengikuti sampul lagu**), halaman **Pengaturan Terpusat** (`#/settings`) lengkap dengan status server, kapasitas IndexedDB, dan Catatan Rilis, serta gesture geser kanan/kiri pada baris lagu di mobile.
+- Katalog, Pemutaran & Podcast: Pemilih negara/wilayah Charts & Beranda (`gl`), kecepatan putar terpisah untuk Musik vs Podcast, filter episode belum diputar & lencana selesai, Mode Hemat Kuota + opsi Kualitas Maksimal khusus Wi-Fi, dan Daftar Blokir Radio (lagu/artis).
+- Android APK: Dukungan **AudioFocus + Auto-Ducking** (otomatis mengecil/jeda saat telepon atau media lain berbunyi), **Share-to-Bre Music** dari Spotify/YouTube & Deep Link, **Scan Musik Lokal HP (`MediaStore`)**, App Shortcuts di ikon launcher, serta Widget layar utama dengan tombol Favorit & baris lirik aktif.
+- Backend & Keandalan: Rate limiter ringan pada endpoint berat, `/api/health`, `/api/changelog`, `/api/romanize`, `/api/sync/*`, `/api/room/*`, serta rangkaian unit & integration test otomatis (`npm test`).
+
 ## v1.1.0
 Pengaturan volume Android native, seekbar lock-screen, peningkatan keamanan, dan pemecahan modul kode.
 
