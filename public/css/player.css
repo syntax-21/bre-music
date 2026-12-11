@@ -175,7 +175,7 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 #nowplaying .track .tt, #nowplaying .q-head, #nowplaying .q-empty-title { color: #fff; }
 #nowplaying .track .ts, #nowplaying .track .tdur, #nowplaying .q-note, #nowplaying .q-hint, #nowplaying .loading-note, #nowplaying .q-empty-s { color: rgba(255,255,255,.65); }
 #nowplaying .track .tbtn { color: rgba(255,255,255,.7); }
-#nowplaying .q-clear { color: #1ed760; }
+#nowplaying .q-clear { color: var(--accent-bright); }
 #nowplaying .empty-title { color: #fff; }
 #nowplaying .empty-s { color: rgba(255,255,255,.65); }
 #nowplaying .empty-ic { background: rgba(255,255,255,.1); color: rgba(255,255,255,.7); }
@@ -190,7 +190,7 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 .play-big:hover { transform: scale(1.07); }
 .np-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .np-actions .np-extra { display: none !important; }
-#np-more.has-on { color: #1ed760; border-color: rgba(30, 215, 96, 0.55); }
+#np-more.has-on { color: var(--accent-bright); border-color: color-mix(in srgb, var(--accent-bright) 55%, transparent); }
 .np-volume { display: flex; align-items: center; gap: 6px; }
 .np-volume input { width: 100px; }
 #np-lyric-preview {
@@ -222,7 +222,7 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
 .lyric-line.active {
   color: #ffffff;
   transform: translateX(4px);
-  text-shadow: 0 2px 18px rgba(0,0,0,.65), 0 0 24px rgba(30,215,96,.25);
+  text-shadow: 0 2px 18px rgba(0,0,0,.65), 0 0 24px color-mix(in srgb, var(--accent-bright) 28%, transparent);
 }
 .lyric-line.past { color: rgba(255, 255, 255, 0.62); }
 .lyric-plain {
@@ -282,11 +282,11 @@ body:not(.paused) .np-art-wrap { transform: scale(1.01); }
   font-size: 0.58em; font-weight: 600; line-height: 1.38;
   color: rgba(255, 255, 255, 0.52); letter-spacing: 0;
 }
-.lyric-line.active .lyric-tr { color: rgba(30, 215, 96, 0.94); }
+.lyric-line.active .lyric-tr { color: color-mix(in srgb, var(--accent-bright) 94%, transparent); }
 .lyric-line.past .lyric-tr { color: rgba(255, 255, 255, 0.42); }
 .lyric-plain-row { margin-bottom: 10px; }
 .lyric-plain-orig { display: block; }
-.lyric-plain-tr { display: block; font-size: 0.84em; color: rgba(30, 215, 96, 0.88); font-weight: 500; margin-top: 2px; }
+.lyric-plain-tr { display: block; font-size: 0.84em; color: color-mix(in srgb, var(--accent-bright) 88%, transparent); font-weight: 500; margin-top: 2px; }
 .lyric-plain-gap { height: 14px; }
 #np-lyrics.karaoke .lyric-line {
   font-size: clamp(28px, 5vw, 44px);
