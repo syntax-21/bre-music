@@ -25,7 +25,7 @@
 <script>
 try {
   var t = JSON.parse(localStorage.getItem('smw_theme') || '"dark"');
-  var th = (t === 'light' || t === 'amoled') ? t : 'dark';
+  var th = t === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', th);
   var ac = JSON.parse(localStorage.getItem('smw_accent') || '"green"');
   if (ac && typeof ac === 'string') document.documentElement.setAttribute('data-accent', ac);
