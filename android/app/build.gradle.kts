@@ -11,8 +11,8 @@ android {
         applicationId = "com.bremusic.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
 
         // Change this URL if you redeploy Bre Music to another domain.
         buildConfigField("String", "BASE_URL", "\"https://bre-music.vercel.app/\"")

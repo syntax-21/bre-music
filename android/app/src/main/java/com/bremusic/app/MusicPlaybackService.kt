@@ -12,8 +12,6 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -49,83 +47,12 @@ class MusicPlaybackService : Service() {
     private var currentPositionMs: Long = PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
     private var currentDurationMs: Long = 0L
     private var playbackSpeed: Float = 1.0f
-    private var audioFocusRequest: Any? = null
-    private var hasAudioFocus: Boolean = false
-    private var pausedByTransientFocus: Boolean = false
 
-    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
-        when (change) {
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                hasAudioFocus = false
-                pausedByTransientFocus = false
-                if (isPlaying) {
-                    isPlaying = false
-                    updateMediaSessionState()
-                    refreshNotification()
-                    dispatchMediaCmd("pause")
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                if (isPlaying) {
-                    pausedByTransientFocus = true
-                    isPlaying = false
-                    updateMediaSessionState()
-                    refreshNotification()
-                    dispatchMediaCmd("pause")
-                }
-            }
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                if (isPlaying) dispatchMediaCmd("duck:on")
-            }
-            AudioManager.AUDIOFOCUS_GAIN -> {
-                hasAudioFocus = true
-                dispatchMediaCmd("duck:off")
-                if (pausedByTransientFocus) {
-                    pausedByTransientFocus = false
-                    dispatchMediaCmd("play")
-                }
-            }
-        }
-    }
-
-    private fun requestPlaybackAudioFocus() {
-        if (hasAudioFocus) return
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        val res = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val attrs = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(attrs)
-                .setWillPauseWhenDucked(false)
-                .setOnAudioFocusChangeListener(audioFocusListener, mainHandler)
-                .build()
-            audioFocusRequest = req
-            am.requestAudioFocus(req)
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-        }
-        hasAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
-    }
-
-    private fun abandonPlaybackAudioFocus() {
-        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                (audioFocusRequest as? AudioFocusRequest)?.let { am.abandonAudioFocusRequest(it) }
-                audioFocusRequest = null
-            } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(audioFocusListener)
-            }
-        } catch (_: Exception) {
-        } finally {
-            hasAudioFocus = false
-            pausedByTransientFocus = false
-        }
-    }
+    /* Note: Do NOT request Android AudioFocus from MusicPlaybackService.
+       Audio playback happens inside Chromium WebView, which already requests
+       and manages AudioFocus natively (including calls, other media apps, and
+       ducking). Requesting a second AUDIOFOCUS_GAIN here steals focus from
+       our own WebView and causes a play/pause ping-pong loop. */
 
     private val noisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -227,7 +154,6 @@ class MusicPlaybackService : Service() {
                 if (title.isNotEmpty()) currentTitle = title
                 currentArtist = artist
                 isPlaying = playing
-                if (playing) requestPlaybackAudioFocus()
 
                 if (artUrl.isNotEmpty() && artUrl != currentArtUrl) {
                     currentArtUrl = artUrl
@@ -246,7 +172,6 @@ class MusicPlaybackService : Service() {
                 currentPositionMs = if (pos >= 0L) pos else PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN
                 if (dur > 0L) currentDurationMs = dur
                 isPlaying = playing
-                if (playing) requestPlaybackAudioFocus()
                 playbackSpeed = spd
                 updateMediaSessionState()
                 if (playChanged) refreshNotification()
@@ -339,7 +264,6 @@ class MusicPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        abandonPlaybackAudioFocus()
         try { unregisterReceiver(noisyReceiver) } catch (_: Exception) {}
         try {
             mediaSession.isActive = false
