@@ -117,7 +117,7 @@ async function viewCharts(view, isStale = () => false) {
   });
   const curReg = currentRegion();
   view.innerHTML = `<div class="hello-row"><div><div class="greeting">${esc(dateLine)}</div><h1 class="page-title">${esc(t('nav_charts'))}</h1></div>
-    <div class="hello-actions"><select id="charts-region" class="region-sel" aria-label="${esc(t('region_label'))}">
+    <div class="charts-actions"><select id="charts-region" class="region-sel" aria-label="${esc(t('region_label'))}">
       ${REGIONS.map((r) => `<option value="${r.code}"${r.code === curReg ? ' selected' : ''}>${esc(r.name)}</option>`).join('')}
     </select></div></div>`
     + (body || emptyHTML(esc(t('no_charts')), esc(t('try_again_moment')), { label: esc(t('retry')), go: '#/charts', ic: 'i-chart' }));
