@@ -52,7 +52,7 @@ const LANGUAGES = [
   { code: 'sw', name: 'Kiswahili', en: 'Swahili' },
 ];
 const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
-const I18N_VERSION = 6;
+const I18N_VERSION = 7;
 const I18N_PRESET_CODES = new Set(['en', 'id', 'ms', 'ja', 'ko', 'zh-CN', 'es', 'ar']);
 
 const I18N_BASE = {
@@ -399,6 +399,52 @@ const I18N_BASE = {
   clear_lyrics_cache: "Clear lyrics cache",
   whats_new: "What's New",
   backend_status: "Server status",
+  set_appearance: "Appearance & Personalization",
+  set_theme_sub: "Choose Dark, AMOLED Pure Black (saves OLED battery), or Light",
+  set_accent_sub: "Button & highlight color, including Dynamic mode matching song cover",
+  set_region_sub: "Changes Charts and Home recommendations by country",
+  set_playback_audio: "Playback & Audio",
+  set_eq_sub: "5-Band Custom EQ, Bass Boost, 3D Virtualizer & Speaker/Headset profiles",
+  set_sb_sub: "Automatically skip non-music intros and outros",
+  manage: "Manage",
+  set_sync_social: "Sync & Social (No Account)",
+  set_local_storage: "Local Storage (IndexedDB)",
+  calculating: "Calculating…",
+  set_backup_title: "JSON Backup & Restore",
+  set_backup_sub: "Back up all playlists, favorites, podcast progress & settings",
+  status: "Status",
+  checking: "Checking…",
+  offline_local_active: "Offline — Local mode active",
+  lyrics_cache_cleared: "Lyrics cache cleared",
+  offline_songs_unit: "offline songs",
+  cached_lyrics_unit: "cached lyrics",
+  blacklist_empty: "No songs or artists blocked from radio autoplay yet.",
+  unblock: "Unblock",
+  sync_code_hint: "Valid for 10 minutes (one-time use). Enter this code on the target device.",
+  copy_code: "Copy Code",
+  sync_code_label: "6-Digit Code",
+  sync_code_failed: "Failed to create code",
+  sync_pull_failed: "Sync failed",
+  room_host: "Host",
+  room_guest: "Guest",
+  room_listeners: "listeners",
+  room_created: "Room created",
+  room_joined: "Joined Room",
+  room_left: "Left Listening Room",
+  room_ended: "Listening Room ended",
+  room_not_found: "Room not found",
+  room_code_invalid: "Room code must be 6 characters",
+  room_share_link: "Share Link",
+  room_sync_now: "Sync Now",
+  room_synced: "Room state synced",
+  room_or_join: "OR JOIN A FRIEND'S ROOM",
+  room_code_ph: "6-character code…",
+  room_added_track: "Added to Room",
+  room_add_failed: "Failed to add to Room",
+  scan_no_audio: "No local audio files found on this device (or storage permission was denied).",
+  scan_found_hint: "local audio files found (max 25MB/file). Select tracks to import:",
+  select_all: "Select All",
+  lrc_loaded: "Local .LRC lyrics loaded",
 };
 
 const I18N_PRESETS = { en: I18N_BASE };
