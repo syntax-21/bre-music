@@ -524,6 +524,19 @@ html[data-theme="light"] #home-vol-btn.on { color: var(--accent); }
   font-size: 12px; font-weight: 800; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--accent-bright); margin-bottom: 12px;
 }
+html[data-theme="light"] .settings-group-title,
+html[data-theme="light"] .stat-num,
+html[data-theme="light"] .sync-code-val,
+html[data-theme="light"] .eq-band-db,
+html[data-theme="light"] .pod-done-badge,
+html[data-theme="light"] .pl-check,
+html[data-theme="light"] .pl-pick.in .pl-pick-name,
+html[data-theme="light"] #fw-lyric { color: var(--accent); }
+html[data-theme="light"] .vol-presets .chip.active,
+html[data-theme="light"] .pl-presets .chip.active { background: var(--accent); color: #fff; }
+html[data-theme="light"] .sb-bar div,
+html[data-theme="light"] #fw-fill,
+html[data-theme="light"] .health-dot:not(.off) { background: var(--accent); }
 .settings-row {
   display: flex; align-items: center; justify-content: space-between;
   gap: 14px; padding: 11px 0; flex-wrap: wrap;
