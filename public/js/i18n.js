@@ -52,7 +52,6 @@ const LANGUAGES = [
   { code: 'sw', name: 'Kiswahili', en: 'Swahili' },
 ];
 const RTL_LANGS = new Set(['ar', 'he', 'fa', 'ur']);
-const I18N_VERSION = 7;
 const I18N_VERSION = 8;
 const I18N_PRESET_CODES = new Set(['en', 'id', 'ms', 'ja', 'ko', 'zh-CN', 'es', 'ar']);
 
@@ -409,10 +408,8 @@ const I18N_BASE = {
   set_sb_sub: "Automatically skip non-music intros and outros",
   manage: "Manage",
   set_sync_social: "Sync & Social (No Account)",
-  set_local_storage: "Local Storage (IndexedDB)",
   set_local_storage: "Local Storage",
   calculating: "Calculating…",
-  set_backup_title: "JSON Backup & Restore",
   set_backup_title: "Backup & Restore",
   set_backup_sub: "Back up all playlists, favorites, podcast progress & settings",
   status: "Status",
