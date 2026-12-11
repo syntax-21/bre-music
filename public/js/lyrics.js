@@ -105,7 +105,7 @@ function importLocalLrcFile() {
       renderLyrics();
       if (Player.lyricsRoman) romanizeActiveLyrics();
       if (Player.lyricsLang) translateActiveLyrics();
-      toast('Lirik .LRC berhasil dimuat');
+      toast(t('lrc_loaded'));
     };
     reader.readAsText(f);
   };
