@@ -141,6 +141,30 @@ test('frontend: pure-JS QR code generator builds valid SVG matrix', () => {
   assert.ok(svg.startsWith('<svg ') && svg.includes('</svg>'));
 });
 
+test('frontend: activeIsPlaying does not throw before YouTube IFrame API loads', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'player.js'), 'utf8');
+  const m = src.match(/function activeIsPlaying\(\) \{[\s\S]*?\n\}/);
+  assert.ok(m, 'activeIsPlaying function found');
+  const ctx = {
+    window: {},
+    Player: { yt: null, ready: false, wantPlay: false, cued: true },
+    isOfflineSong: () => false,
+    localAudio: () => null,
+  };
+  vm.runInNewContext(m[0], ctx);
+  assert.equal(ctx.activeIsPlaying(), false);
+  // Also works when Player.yt is ready with numeric PLAYING (1) / BUFFERING (3)
+  ctx.Player.yt = { getPlayerState: () => 1 };
+  ctx.Player.ready = true;
+  assert.equal(ctx.activeIsPlaying(), true);
+  ctx.Player.yt = { getPlayerState: () => 3 };
+  ctx.Player.wantPlay = true;
+  ctx.Player.cued = false;
+  assert.equal(ctx.activeIsPlaying(), true);
+  ctx.Player.wantPlay = false;
+  assert.equal(ctx.activeIsPlaying(), false);
+});
+
 /* ================= HTTP Integration Tests ================= */
 test('HTTP API: health, changelog, security headers, sync, room, SSRF guards', async (t) => {
   const server = await new Promise((resolve) => {
