@@ -2,6 +2,7 @@
    Online: always fetches fresh assets from server (zero stale-cache issue) and updates cache.
    Offline: serves cached app shell so IndexedDB offline songs & cached lyrics keep working without 404. */
 const CACHE_NAME = 'bre-shell-v122';
+const CACHE_NAME = 'bre-shell-v123';
 const CORE_SHELL = [
   '/',
   '/index.html',
