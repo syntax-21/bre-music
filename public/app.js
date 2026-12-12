@@ -319,6 +319,5 @@ document.addEventListener('error', (e) => {
 }, true);
 window.addEventListener('pagehide', persistQueue);
 document.addEventListener('visibilitychange', () => { if (document.hidden) persistQueue(); });
-restoreQueue();
 try { restoreQueue(); } catch (e) { console.error('restoreQueue failed:', e); }
 route();
