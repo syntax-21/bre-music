@@ -425,8 +425,12 @@ function activeIsPlaying() {
     const a = localAudio();
     return !!(a && !a.paused && !a.ended);
   }
-  const st = Player.yt && Player.ready && Player.yt.getPlayerState ? Player.yt.getPlayerState() : -1;
-  return st === YT.PlayerState.PLAYING || (st === YT.PlayerState.BUFFERING && Player.wantPlay && !Player.cued);
+  if (!Player.yt || !Player.ready || !Player.yt.getPlayerState) return false;
+  const st = Player.yt.getPlayerState();
+  const ps = window.YT && window.YT.PlayerState;
+  const PLAYING = ps ? ps.PLAYING : 1;
+  const BUFFERING = ps ? ps.BUFFERING : 3;
+  return st === PLAYING || (st === BUFFERING && Player.wantPlay && !Player.cued);
 }
 function activeSeekTo(sec) {
   const tSec = Math.max(0, Number(sec) || 0);
