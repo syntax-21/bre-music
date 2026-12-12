@@ -156,8 +156,9 @@ let _routeId = 0;
 async function route() {
   const myRoute = ++_routeId;
   const isStale = () => myRoute !== _routeId;
-  const hash = location.hash || '#/home';
-  const [path, qs] = hash.slice(2).split('?');
+  const rawHash = location.hash || '#/home';
+  const cleanHash = rawHash.startsWith('#/') ? rawHash.slice(2) : rawHash.replace(/^#\/?/, '');
+  const [path, qs] = cleanHash.split('?');
   const parts = path.split('/');
   const view = $('#view');
   const params = new URLSearchParams(qs || '');
