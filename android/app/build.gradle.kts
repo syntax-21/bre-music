@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.bremusic.app"
-        minSdk = 24
+        minSdk = 23
         targetSdk = 35
         versionCode = 5
         versionName = "1.2.1"
@@ -25,6 +25,8 @@ android {
 
     signingConfigs {
         create("release") {
+            enableV1Signing = true
+            enableV2Signing = true
             val ksPath = System.getenv("KEYSTORE_FILE") ?: ""
             if (ksPath.isNotBlank() && file(ksPath).exists()) {
                 storeFile = file(ksPath)

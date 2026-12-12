@@ -217,7 +217,11 @@ class AppUpdater(
 
                 val conn = openWithRedirects(apkUrl)
                 if (conn.responseCode != 200) throw IllegalStateException("HTTP ${conn.responseCode}")
-                val total = conn.contentLengthLong
+                val total = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    conn.contentLengthLong
+                } else {
+                    conn.getHeaderField("Content-Length")?.toLongOrNull() ?: conn.contentLength.toLong()
+                }
                 var downloaded = 0L
                 val buf = ByteArray(16 * 1024)
                 var lastUi = 0L

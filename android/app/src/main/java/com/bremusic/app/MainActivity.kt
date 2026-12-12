@@ -445,8 +445,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(BreAndroidBridge(), "BreAndroid")
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val uri = request?.url ?: return false
+            private fun handleUrlNavigation(uri: Uri, isMainFrame: Boolean): Boolean {
                 val scheme = uri.scheme?.lowercase().orEmpty()
                 if (scheme != "http" && scheme != "https") {
                     openExternal(uri)
@@ -454,7 +453,6 @@ class MainActivity : AppCompatActivity() {
                 }
                 val host = uri.host?.lowercase().orEmpty()
                 val isAppOrigin = isHostAllowed(host, allowedHost)
-                val isMainFrame = request?.isForMainFrame != false
                 if (isMainFrame) {
                     return if (isAppOrigin) {
                         false
@@ -477,6 +475,17 @@ class MainActivity : AppCompatActivity() {
                     openExternal(uri)
                     true
                 }
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                val uri = request?.url ?: return false
+                return handleUrlNavigation(uri, request.isForMainFrame)
+            }
+
+            @Deprecated("API 23 compatibility")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                if (url.isNullOrBlank()) return false
+                return handleUrlNavigation(Uri.parse(url), true)
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
@@ -735,6 +744,25 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_DOWN && ::webView.isInitialized && isTrustedOrigin()) {
+            val mediaCmd = when (code) {
+                KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "toggle"
+                KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "prev"
+                else -> null
+            }
+            if (mediaCmd != null) {
+                val js = if (mediaCmd == "toggle") {
+                    "typeof togglePlay === 'function' && togglePlay();"
+                } else {
+                    "window.__breMediaCmd && window.__breMediaCmd(${JSONObject.quote(mediaCmd)});"
+                }
+                webView.evaluateJavascript(js, null)
+                return true
+            }
+        }
         val isVolKey = code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN
         val handled = super.dispatchKeyEvent(event)
         if (isVolKey && ::webView.isInitialized) {
