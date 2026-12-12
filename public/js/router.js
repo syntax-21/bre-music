@@ -16,9 +16,9 @@ function openSearchWithFocus() {
   const existing = $('#search-input');
   if ((location.hash || '').startsWith('#/search') && existing) {
     existing.focus();
-    try { existing.setSelectionRange(existing.value.length, existing.value.length); } catch {}
+    try { existing.setSelectionRange(existing.value.length, existing.value.length); } catch (_e) {}
     if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
-      try { window.BreAndroid.showKeyboard(); } catch {}
+      try { window.BreAndroid.showKeyboard(); } catch (_e) {}
     }
     return;
   }
@@ -35,9 +35,9 @@ function openSearchWithFocus() {
   const inp = $('#search-input');
   if (inp) {
     inp.focus();
-    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {}
+    try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_e) {}
     if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
-      try { window.BreAndroid.showKeyboard(); } catch {}
+      try { window.BreAndroid.showKeyboard(); } catch (_e) {}
     }
   }
 }
@@ -147,7 +147,7 @@ function renderSidebarLibrary() {
   });
   $$('[data-nav]', el).forEach((b) => b.addEventListener('click', () => go(b.dataset.nav)));
   $$('[data-item]', el).forEach((b) => b.addEventListener('click', () => {
-    try { openItem(JSON.parse(b.dataset.item)); } catch {}
+    try { openItem(JSON.parse(b.dataset.item)); } catch (_e) {}
   }));
 }
 const go = (hash) => { location.hash = hash; };

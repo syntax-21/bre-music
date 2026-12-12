@@ -137,14 +137,14 @@ function renderQueue() {
   }
   if (now) {
     const onlineCount = Player.queue.filter((x) => x && x.videoId && !x._offlineId).length;
-    html += `<div class="q-head q-head-row"><span>${esc(t('now_playing'))}</span>${onlineCount ? `<button type="button" class="q-clear" id="q-save-pl">${esc(t('save_queue_playlist'))}</button>` : ''}</div>${trackRowHTML({ ...now, qi: Player.index }, true)}`;
+    html += `<div class="q-head q-head-row"><span>${esc(t('now_playing'))}</span>${onlineCount ? `<button type="button" class="q-clear" id="q-save-pl">${esc(t('save_queue_playlist'))}</button>` : ''}</div>${trackRowHTML(Object.assign({}, now, { qi: Player.index }), true)}`;
   }
   if (user.length) {
     html += `<div class="q-head q-head-row"><span>${esc(t('your_queue'))} · ${user.length}</span><button type="button" class="q-clear" id="q-clear">${esc(t('clear'))}</button></div>`;
     html += user.map(({ q, i }, n) => {
       const up = n === 0 ? ' disabled' : '';
       const dn = n === user.length - 1 ? ' disabled' : '';
-      return trackRowHTML({ ...q, qi: i, qn: n + 1 }, false,
+      return trackRowHTML(Object.assign({}, q, { qi: i, qn: n + 1 }), false,
         `<button class="tbtn btn-qup" data-qi="${i}" title="${esc(t('move_up'))}"${up}>${icon('i-chev-up')}</button>` +
         `<button class="tbtn btn-qdn" data-qi="${i}" title="${esc(t('move_down'))}"${dn}>${icon('i-chev-down')}</button>` +
         `<button class="tbtn btn-qrm" data-qi="${i}" title="${esc(t('remove_from_queue'))}">${icon('i-x')}</button>`);
@@ -155,12 +155,12 @@ function renderQueue() {
   if (radio.length) {
     const nextLabel = Player.context ? `${t('playing_from')} ${Player.context}` : t('from_radio');
     html += `<div class="q-head">${esc(nextLabel)} · ${radio.length}</div>`;
-    html += radio.map(({ q, i }) => trackRowHTML({ ...q, qi: i, qRadio: !Player.context }, false)).join('');
+    html += radio.map(({ q, i }) => trackRowHTML(Object.assign({}, q, { qi: i, qRadio: !Player.context }), false)).join('');
   }
   el.innerHTML = html;
   $$('.track', el).forEach((row) => {
     let it;
-    try { it = JSON.parse(row.dataset.item); } catch { return; }
+    try { it = JSON.parse(row.dataset.item); } catch (_e) { return; }
     row.addEventListener('click', (e) => {
       if (e.target.closest('.tbtn')) return;
       const idx = Number(row.dataset.qi);
@@ -263,7 +263,7 @@ async function loadRelated(force = false) {
         paint(relatedSectionsHTML(d.sections));
         return;
       }
-    } catch {}
+    } catch (_e) {}
   }
   if (!sameSong()) { Player._relatedLoaded = false; return; }
 
@@ -278,7 +278,7 @@ async function loadRelated(force = false) {
           paint(relatedSectionsHTML(rel.sections));
           return;
         }
-      } catch {}
+      } catch (_e) {}
     }
     const items = (d.queue || [])
       .filter((q) => q.videoId && q.videoId !== vid)
@@ -288,7 +288,7 @@ async function loadRelated(force = false) {
       paint(shelfHTML({ title: t('similar_songs'), items, list: true }));
       return;
     }
-  } catch {}
+  } catch (_e) {}
   if (sameSong()) renderFail();
 }
 
@@ -315,7 +315,7 @@ function displayTitle(t) {
 }
 function normalizeSong(s) {
   if (!s) return s;
-  return { ...s, title: displayTitle(s.title) };
+  return Object.assign({}, s, { title: displayTitle(s.title) });
 }
 function extractArtistFromSubtitle(sub) {
   if (!sub) return '';
@@ -333,14 +333,15 @@ function songFromItem(it) {
   const fromArr = artists.map((a) => a.name).filter(Boolean).join(', ');
   const fromItArtist = it.artist ? (extractArtistFromSubtitle(it.artist) || it.artist) : '';
   const artist = fromArr || fromItArtist || extractArtistFromSubtitle(it.subtitle);
-  return normalizeSong({
+  const baseSong = {
     videoId: it.videoId, title: it.title,
     artist,
     artists: artists.length ? artists : undefined,
     artistBrowseId,
     thumbnail: it.thumbnail, duration: normalizeDuration(it.duration), playlistId: it.playlistId,
-    ...(it.podcast ? { podcast: true } : {}),
-  });
+  };
+  if (it.podcast) baseSong.podcast = true;
+  return normalizeSong(baseSong);
 }
 const COVER_PH_DARK = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#242424"/><path fill="#6a6a6a" d="M32 24v26.6a7 7 0 1 0 4 6.4V32h14V24H32z"/></svg>'
@@ -508,7 +509,7 @@ function openSongInList(list, idx, name) {
 function bindItems(root, ctx) {
   $$('.card, .quick-card, .sr-top', root).forEach((el) => {
     el.addEventListener('click', () => {
-      try { openItem(JSON.parse(el.dataset.item)); } catch {}
+      try { openItem(JSON.parse(el.dataset.item)); } catch (_e) {}
     });
   });
   const listEl = ctx && Array.isArray(ctx.queue) && ctx.queue.length
@@ -517,7 +518,7 @@ function bindItems(root, ctx) {
   const listRows = listEl ? $$('.track', listEl) : [];
   $$('.track', root).forEach((el) => {
     let it;
-    try { it = JSON.parse(el.dataset.item); } catch { return; }
+    try { it = JSON.parse(el.dataset.item); } catch (_e) { return; }
     const listIdx = listRows.indexOf(el);
     el.addEventListener('click', (e) => {
       if (e.target.closest('.tbtn')) return;
@@ -670,7 +671,7 @@ function coverAccentVar(name, url) {
       else rgb = [80, 80, 80]; // fallback neutral when the art is flat/mono
       _tintCache.set(url, rgb);
       if (url === st.src) setAccentVar(name, rgb);
-    } catch { setAccentVar(name, null); }
+    } catch (_e) { setAccentVar(name, null); }
   };
   img.onerror = () => { if (url === st.src) setAccentVar(name, null); };
   img.src = '/api/thumb?url=' + encodeURIComponent(url);

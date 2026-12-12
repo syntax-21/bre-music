@@ -470,11 +470,11 @@ async function loadPresetDict(code) {
     if (!r.ok) return null;
     const dict = await r.json();
     if (!dict || typeof dict !== 'object') return null;
-    const built = { ...I18N_BASE, ...dict, _v: I18N_VERSION };
+    const built = Object.assign({}, I18N_BASE, dict, { _v: I18N_VERSION });
     I18N_PRESETS[code] = built;
     store.set('i18n_' + code, built);
     return built;
-  } catch {
+  } catch (_e) {
     return null;
   }
 }
@@ -520,7 +520,7 @@ function applyStaticI18n() {
    Vercel datacenter 429 rate-limits, with automatic cascade to /api/translate if needed. */
 const _clientTrCache = new Map();
 async function translateLinesReliable(rawLines, target, source = 'auto') {
-  const lines = (rawLines || []).map((x) => String(x ?? '').replace(/\r/g, '').replace(/\n+/g, ' ').trim());
+  const lines = (rawLines || []).map((x) => String(x === null || x === undefined ? '' : x).replace(/\r/g, '').replace(/\n+/g, ' ').trim());
   const uniqueMap = new Map();
   const unique = [];
   for (const line of lines) {
@@ -570,7 +570,7 @@ async function translateLinesReliable(rawLines, target, source = 'auto') {
             else if (j.length === texts.length) res = j.map((it) => (Array.isArray(it) ? String(it[0] || '') : String(it || '')).trim());
           }
         }
-      } catch {}
+      } catch (_e) {}
 
       // Provider 2: translate.googleapis.com gtx GET directly from user IP (ACAO: *)
       if (!res) {
@@ -583,7 +583,7 @@ async function translateLinesReliable(rawLines, target, source = 'auto') {
             const sp = full.split('\n').map((x) => x.trim());
             if (sp.length) res = texts.map((orig, i) => sp[i] || orig);
           }
-        } catch {}
+        } catch (_e) {}
       }
 
       if (!res) { okAll = false; return; }
@@ -639,7 +639,8 @@ function refreshAllLocalizedUI() {
   if (typeof renderLyrics === 'function') renderLyrics();
   if (typeof Player !== 'undefined') {
     Player._relatedLoaded = false;
-    if (typeof loadRelated === 'function' && (!Player.current || $('#np-related')?.classList.contains('active'))) {
+    const npRel = $('#np-related');
+    if (typeof loadRelated === 'function' && (!Player.current || (npRel && npRel.classList.contains('active')))) {
       loadRelated(true);
     }
   }
@@ -663,7 +664,7 @@ async function setAppLanguage(code, { silent = false } = {}) {
       _activeDict = cached;
     } else {
       const baseCached = (cached && typeof cached === 'object') ? cached : {};
-      _activeDict = { ...I18N_BASE, ...baseCached };
+      _activeDict = Object.assign({}, I18N_BASE, baseCached);
       applyStaticI18n();
       if (!silent) toast(`${t('translating')} (${info.name})`);
       try {
@@ -677,7 +678,7 @@ async function setAppLanguage(code, { silent = false } = {}) {
         const trVals = await translateLinesReliable(vals, _appLang, 'en');
         if (myReq !== _langReqId) return; // user switched to another language while translating
         if (Array.isArray(trVals) && trVals.length === missingKeys.length) {
-          const built = reuseOld ? { ...baseCached } : {};
+          const built = reuseOld ? Object.assign({}, baseCached) : {};
           missingKeys.forEach((k, i) => { built[k] = (trVals[i] || '').trim() || I18N_BASE[k]; });
           // Ensure every key exists before persisting
           allKeys.forEach((k) => { if (!built[k]) built[k] = I18N_BASE[k]; });
@@ -685,7 +686,7 @@ async function setAppLanguage(code, { silent = false } = {}) {
           _activeDict = built;
           store.set('i18n_' + _appLang, built);
         }
-      } catch {
+      } catch (_e) {
         if (myReq !== _langReqId) return;
       }
     }

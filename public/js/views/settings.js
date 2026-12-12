@@ -212,7 +212,7 @@ async function viewSettings(view, isStale = () => false) {
     viewSettings(view, isStale);
   });
   const updBtn = $('#set-upd-btn', view);
-  if (updBtn) updBtn.addEventListener('click', () => { try { window.BreAndroid.checkForUpdate(); } catch {} });
+  if (updBtn) updBtn.addEventListener('click', () => { try { window.BreAndroid.checkForUpdate(); } catch (_e) {} });
 
   // Async storage stats & health check
   OfflineDB.storageStats().then((st) => {

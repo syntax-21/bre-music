@@ -54,8 +54,8 @@ function syncFloatWidget() {
     if (artist) artist.textContent = s ? (s.artist || s.subtitle || '') : '—';
     if (play) play.innerHTML = ic;
   }
-  $('#mini-float')?.classList.toggle('on', Player.floatOn);
-  $('#np-float')?.classList.toggle('on', Player.floatOn);
+  const mf = $('#mini-float'); if (mf) mf.classList.toggle('on', Player.floatOn);
+  const nf = $('#np-float'); if (nf) nf.classList.toggle('on', Player.floatOn);
   syncNpMore();
   if (s && s.thumbnail) loadPipArt(s.thumbnail);
 }
@@ -86,18 +86,21 @@ function bindFloatWidget(rootDoc) {
     else if (act === 'next') nextTrack(false);
     else if (act === 'close') closeFloatWidget();
   });
-  root.querySelector('#fw-bar')?.addEventListener('click', (e) => {
+  const fwBar = root.querySelector('#fw-bar');
+  if (fwBar) fwBar.addEventListener('click', (e) => {
     e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
     const dur = activeDuration();
     if (dur) activeSeekTo(frac * dur);
   });
-  root.querySelector('#fw-art')?.addEventListener('dblclick', () => {
+  const fwArt = root.querySelector('#fw-art');
+  if (fwArt) fwArt.addEventListener('dblclick', () => {
     closeNowPlaying();
     openNowPlaying();
   });
-  root.querySelector('#fw-lyric')?.addEventListener('click', (e) => {
+  const fwLyr = root.querySelector('#fw-lyric');
+  if (fwLyr) fwLyr.addEventListener('click', (e) => {
     e.stopPropagation();
     openNowPlaying();
     switchNPTab('lyrics');
@@ -178,7 +181,7 @@ async function openPipWidget() {
       onPopupClosed(); // user closed the popup window: end popup mode, restore the player bar
     });
     return true;
-  } catch {
+  } catch (_e) {
     return false;
   }
 }
@@ -287,7 +290,7 @@ function drawPipFrame() {
       const dur = activeDuration();
       const cur = activeCurrentTime();
       idx = dur ? Math.min(lines.length - 1, Math.floor((cur / dur) * lines.length)) : 0;
-    } catch { idx = 0; }
+    } catch (_e) { idx = 0; }
   }
   const from = Math.max(0, idx - 3);
   const to = Math.min(lines.length - 1, idx + 5);
@@ -341,7 +344,7 @@ async function startSystemPip() {
     }
     // closing is handled by the leavepictureinpicture listener (onPopupClosed)
     return true;
-  } catch {
+  } catch (_e) {
     return false;
   }
 }
@@ -382,7 +385,7 @@ function closeFloatWidget() {
   document.body.classList.remove('float-mode');
   $('#float-widget').classList.add('hidden');
   if (Player.pipWin && !Player.pipWin.closed) {
-    try { Player.pipWin.close(); } catch {}
+    try { Player.pipWin.close(); } catch (_e) {}
   }
   Player.pipWin = null;
   if (document.pictureInPictureElement) {
@@ -390,7 +393,7 @@ function closeFloatWidget() {
   }
   const video = $('#pip-video');
   if (video && video.webkitSetPresentationMode && video.webkitPresentationMode === 'picture-in-picture') {
-    try { video.webkitSetPresentationMode('inline'); } catch {}
+    try { video.webkitSetPresentationMode('inline'); } catch (_e) {}
   }
   syncFloatWidget();
 }
@@ -468,7 +471,7 @@ function tryPipResume() {
   if (st === YT.PlayerState.PLAYING) { Player.pipResumeTries = 0; return; }
   if (Player.pipResumeTries >= PIP_RESUME_MAX) return;
   Player.pipResumeTries++;
-  try { Player.yt.playVideo(); } catch {}
+  try { Player.yt.playVideo(); } catch (_e) {}
 }
 /* Screen off/on (or app hidden/shown) can make the player stop for a moment. Retry in a quick burst
    so the gap is imperceptible instead of waiting for the slow watchdog. */
@@ -483,7 +486,7 @@ function burstResume() {
     if (!Player.yt || !Player.ready || !Player.yt.getPlayerState) return;
     const st = Player.yt.getPlayerState();
     if (st === YT.PlayerState.PLAYING || st === YT.PlayerState.BUFFERING || st === YT.PlayerState.ENDED) return;
-    try { Player.yt.playVideo(); } catch {}
+    try { Player.yt.playVideo(); } catch (_e) {}
   }, ms));
 }
 window.__breScreenChange = () => { Player.pipResumeTries = 0; burstResume(); };
@@ -507,7 +510,7 @@ window.addEventListener('online', () => {
     Player.yt.loadVideoById({ videoId: Player.current.videoId, startSeconds: Math.max(0, cur), suggestedQuality: suggestedQuality() });
     Player.yt.setPlaybackRate(Player.speed);
     Player.yt.playVideo();
-  } catch {}
+  } catch (_e) {}
 });
 
 /* ---- Mobile Gestures: Swipe album cover (Next/Prev), Swipe down Now Playing, Pull-to-Refresh ---- */
@@ -652,7 +655,7 @@ window.addEventListener('appinstalled', () => {
 async function triggerPwaInstall() {
   if (!_deferredInstallPrompt) return;
   _deferredInstallPrompt.prompt();
-  try { await _deferredInstallPrompt.userChoice; } catch {}
+  try { await _deferredInstallPrompt.userChoice; } catch (_e) {}
   _deferredInstallPrompt = null;
   const b1 = $('#pwa-install-btn');
   const b2 = $('#home-install-btn');
@@ -723,13 +726,13 @@ async function openDrivingMode() {
     if (navigator.wakeLock && navigator.wakeLock.request) {
       _driveWakeLock = await navigator.wakeLock.request('screen');
     }
-  } catch {}
+  } catch (_e) {}
 }
 function closeDrivingMode() {
   const dm = $('#driving-mode');
   if (dm) dm.classList.add('hidden');
   if (_driveWakeLock) {
-    try { _driveWakeLock.release(); } catch {}
+    try { _driveWakeLock.release(); } catch (_e) {}
     _driveWakeLock = null;
   }
 }
@@ -772,7 +775,7 @@ function ensureOfflineAnalyser() {
     node.connect(_analyser);
     _analyser.connect(_audioCtx.destination);
     if (typeof applyWebAudioEq === 'function') applyWebAudioEq();
-  } catch {}
+  } catch (_e) {}
 }
 function applyWebAudioEq(bands, bassPct) {
   if (!_webEqFilters.length) return;
@@ -785,7 +788,7 @@ function applyWebAudioEq(bands, bassPct) {
       const b = Math.max(0, Math.min(100, Number(bassPct) || 0));
       _webBassFilter.gain.value = (b / 100) * 10;
     }
-  } catch {}
+  } catch (_e) {}
 }
 function toggleVisualizer() {
   const next = !(store.get('viz', true) !== false);

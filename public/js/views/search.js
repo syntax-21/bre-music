@@ -121,7 +121,7 @@ function bindSearchChrome(view, q, filter) {
     else if (input) {
       input.focus();
       if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
-        try { window.BreAndroid.showKeyboard(); } catch {}
+        try { window.BreAndroid.showKeyboard(); } catch (_e) {}
       }
     }
   });
@@ -130,7 +130,7 @@ function bindSearchChrome(view, q, filter) {
       if (e.target && e.target.closest('#search-clear, #search-voice')) return;
       input.focus();
       if (window.BreAndroid && typeof window.BreAndroid.showKeyboard === 'function') {
-        try { window.BreAndroid.showKeyboard(); } catch {}
+        try { window.BreAndroid.showKeyboard(); } catch (_e) {}
       }
     });
   }
@@ -142,7 +142,7 @@ function bindSearchChrome(view, q, filter) {
       voiceBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         if (voiceBtn._rec) {
-          try { voiceBtn._rec.stop(); } catch {}
+          try { voiceBtn._rec.stop(); } catch (_e) {}
           return;
         }
         try {
@@ -167,7 +167,7 @@ function bindSearchChrome(view, q, filter) {
             voiceBtn.classList.remove('listening');
           };
           rec.start();
-        } catch {
+        } catch (_e) {
           voiceBtn._rec = null;
           voiceBtn.classList.remove('listening');
           toast(t('voice_unsupported'));
@@ -177,7 +177,7 @@ function bindSearchChrome(view, q, filter) {
   }
   if (!q && input) {
     input.focus();
-    try { input.setSelectionRange((input.value || '').length, (input.value || '').length); } catch {}
+    try { input.setSelectionRange((input.value || '').length, (input.value || '').length); } catch (_e) {}
   }
   const submitSearch = () => {
     if (!input || !input.value.trim()) return;
@@ -212,7 +212,7 @@ function bindSearchChrome(view, q, filter) {
             pushRecentSearch(term);
             go(`#/search/${encodeURIComponent(term)}`);
           }));
-        } catch {}
+        } catch (_e) {}
       }, 220);
     });
     input.addEventListener('keydown', (e) => {
@@ -255,7 +255,7 @@ async function viewSearch(view, q = '', filter = null, isStale = () => false) {
     ${q ? `<div class="search-chips">${filters.map((f) => `<button type="button" class="chip ${((filter || 'all') === f) ? 'active' : ''}" data-f="${f}">${esc(t(f))}</button>`).join('')}</div>` : recentSearchHTML()}
     <div id="search-results">${q
       ? `<div class="loading-note">${esc(t('searching'))}</div>`
-      : `${hist.length ? `<div class="shelf"><div class="shelf-title">${esc(t('recently_played'))}</div><div class="track-list">${hist.map((s) => trackRowHTML({ ...s, subtitle: s.artist })).join('')}</div></div>` : ''}<div id="browse-all"><div class="shelf-title">${esc(t('browse_all'))}</div><div class="mood-grid" id="browse-grid"><div class="loading-note">${esc(t('loading'))}</div></div></div>`}</div>`;
+      : `${hist.length ? `<div class="shelf"><div class="shelf-title">${esc(t('recently_played'))}</div><div class="track-list">${hist.map((s) => trackRowHTML(Object.assign({}, s, { subtitle: s.artist }))).join('')}</div></div>` : ''}<div id="browse-all"><div class="shelf-title">${esc(t('browse_all'))}</div><div class="mood-grid" id="browse-grid"><div class="loading-note">${esc(t('loading'))}</div></div></div>`}</div>`;
   bindSearchChrome(view, q, filter);
   if (!q) bindItems($('#search-results'));
   if (!q) {
@@ -267,7 +267,7 @@ async function viewSearch(view, q = '', filter = null, isStale = () => false) {
         grid.innerHTML = (d.categories || []).map(moodCardHTML).join('');
         bindMoods(grid);
       }
-    } catch {
+    } catch (_e) {
       if (isStale()) return;
       const grid = $('#browse-grid');
       if (grid) grid.innerHTML = emptyHTML(esc(t('could_not_load_moods')), esc(t('check_connection')), { label: esc(t('retry')), go: '#/search', ic: 'i-search' });

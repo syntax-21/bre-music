@@ -10,7 +10,7 @@ const ENABLE_MP3_DOWNLOAD = false;
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const icon = (id, cls = 'ic') => `<svg class="${cls}"><use href="#${id}"/></svg>`;
 
@@ -59,7 +59,7 @@ const api = async (path) => {
   const r = await fetch(url);
   if (!r.ok) {
     let errMsg = `${path} -> ${r.status}`;
-    try { const j = await r.json(); if (j && j.error) errMsg = j.error; } catch {}
+    try { const j = await r.json(); if (j && j.error) errMsg = j.error; } catch (_e) {}
     const err = new Error(errMsg);
     err.status = r.status;
     throw err;
@@ -136,10 +136,10 @@ function updateThemeIcon() {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', th === 'light' ? '#ebebeb' : '#000000');
   if (typeof Player !== 'undefined' && Player.pipWin && !Player.pipWin.closed) {
-    try { Player.pipWin.document.documentElement.setAttribute('data-theme', th); } catch {}
+    try { Player.pipWin.document.documentElement.setAttribute('data-theme', th); } catch (_e) {}
   }
   if (window.BreAndroid && typeof window.BreAndroid.setTheme === 'function') {
-    try { window.BreAndroid.setTheme(th); } catch {}
+    try { window.BreAndroid.setTheme(th); } catch (_e) {}
   }
   const ph = coverPlaceholder();
   for (const id of ['mini-art', 'np-art', 'fw-art']) {
@@ -199,6 +199,6 @@ function isPreviewing() {
 
 /* ================= local library (localStorage) ================= */
 const store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem('smw_' + k)) ?? d; } catch { return d; } },
+  get(k, d) { try { const v = JSON.parse(localStorage.getItem('smw_' + k)); return v === null || v === undefined ? d : v; } catch (_) { return d; } },
   set(k, v) { localStorage.setItem('smw_' + k, JSON.stringify(v)); },
 };

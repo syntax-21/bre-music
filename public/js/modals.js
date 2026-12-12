@@ -108,7 +108,7 @@ function openNowPlayingMore() {
     if (a === 'ab') { openAbLoopModal(); return; }
     if (a === 'room') { openRoomModal(); return; }
     if (a === 'settings') { closeModal(); closeNowPlaying(); go('#/settings'); return; }
-    if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch {} return; }
+    if (a === 'update') { closeModal(); try { window.BreAndroid.checkForUpdate(); } catch (_e) {} return; }
     if (a === 'video') toggleVideoMode();
     else if (a === 'dl') downloadSong(song);
     else if (a === 'share') shareSong(song);
@@ -159,7 +159,7 @@ async function openSharedSong(videoId) {
     const d = await api(`/api/next?videoId=${encodeURIComponent(videoId)}`);
     const hit = (d.queue || []).find((q) => q.videoId === videoId) || (d.queue || [])[0];
     if (hit) song = songFromItem(hit);
-  } catch {}
+  } catch (_e) {}
   openSongNowPlaying(song);
 }
 async function shareSong(song) {
@@ -184,7 +184,7 @@ async function shareSong(song) {
       ta.value = url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
     }
     toast(t('link_copied'));
-  } catch {
+  } catch (_e) {
     toast(url);
   }
 }
@@ -492,7 +492,7 @@ function applyEqualizer() {
       if (typeof window.BreAndroid.setBassBoost === 'function') window.BreAndroid.setBassBoost(Math.round(bass * 10));
       if (typeof window.BreAndroid.setVirtualizer === 'function') window.BreAndroid.setVirtualizer(Math.round(virt * 10));
       if (typeof window.BreAndroid.setLoudness === 'function') window.BreAndroid.setLoudness(Math.round(loud));
-    } catch {}
+    } catch (_e) {}
   }
 }
 
@@ -599,7 +599,7 @@ function openVolumeModal() {
         store.set('muted', Player.muted);
         if (sysVol > 0) Player.preMuteVol = sysVol;
       }
-    } catch {}
+    } catch (_e) {}
   }
   const saved = Math.max(0, Math.min(100, Math.round(Number(store.get('vol', 100)) || 0)));
   const cur = Player.muted ? 0 : saved;

@@ -64,7 +64,7 @@ async function romanizeActiveLyrics() {
         OfflineDB.putLyrics({ id: songId, synced: L.synced, plain: L.plain, source: L.source, romanizedLines: L.romanizedLines, romanizedPlain: L.romanizedPlain });
       }
     }
-  } catch {}
+  } catch (_e) {}
   finally {
     if (myReq === lyricsRomanReqId) {
       _lyricsRomanizing = false;
@@ -175,7 +175,7 @@ async function translateActiveLyrics() {
       L.translatedLines = null;
     }
     L.translatedLang = target;
-  } catch {
+  } catch (_e) {
     if (myReq !== lyricsTransReqId) return;
     toast(t('translate_failed'));
   } finally {
@@ -215,7 +215,7 @@ function songDurationForLyrics(song) {
         if (d > 0) return d;
       }
     }
-  } catch {}
+  } catch (_e) {}
   return parseDurationSec(song.duration);
 }
 function extractLyricsArtist(song) {
@@ -287,11 +287,11 @@ async function loadLyrics(song, { silent = false, customTitle = null, customArti
     if (!isManual && !isDurationRetry && Player.lyrics.synced && !d.synced) return;
     // On duration retry, only replace if the new query actually found lyrics (or if previous was empty)
     if (isDurationRetry && !d.synced && !d.plain && (Player.lyrics.synced || Player.lyrics.plain)) return;
-    Player.lyrics = { ...d, lines: d.synced ? parseLRC(d.synced) : [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null };
+    Player.lyrics = Object.assign({}, d, { lines: d.synced ? parseLRC(d.synced) : [], translatedLines: null, translatedPlain: null, translatedLang: '', romanizedLines: null, romanizedPlain: null });
     if (songVid && (d.synced || d.plain) && typeof OfflineDB !== 'undefined' && OfflineDB.putLyrics) {
       OfflineDB.putLyrics({ id: songVid, synced: d.synced || null, plain: d.plain || null, source: d.source || null });
     }
-  } catch {
+  } catch (_e) {
     if (myReq !== lyricsReqId) return;
     if (songVid && Player.current && Player.current.videoId !== songVid) return;
     if (isManual || (!Player.lyrics.synced && !Player.lyrics.plain)) {
@@ -449,7 +449,8 @@ function renderLyrics() {
       const mf = $('#lyrics-manual-form', c);
       if (mf) mf.addEventListener('submit', (e) => {
         e.preventDefault();
-        const val = ($('#lyrics-manual-inp', c)?.value || '').trim();
+        const inp = $('#lyrics-manual-inp', c);
+        const val = ((inp && inp.value) || '').trim();
         if (!val || !Player.current) return;
         const parts = val.split(/\s+[-–—]\s+/);
         const customTitle = (parts[0] || val).trim();

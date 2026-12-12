@@ -24,6 +24,14 @@
 <link rel="stylesheet" href="css/responsive.css" />
 <script>
 try {
+  if (!String.prototype.padStart) {
+    String.prototype.padStart = function (len, fill) {
+      var s = String(this);
+      var f = String(fill === undefined ? ' ' : fill);
+      while (s.length < len) s = f + s;
+      return s.slice(-Math.max(len, s.length));
+    };
+  }
   var t = JSON.parse(localStorage.getItem('smw_theme') || '"dark"');
   var th = t === 'light' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', th);
@@ -31,6 +39,13 @@ try {
   if (ac && typeof ac === 'string') document.documentElement.setAttribute('data-accent', ac);
   var mc = document.querySelector('meta[name="theme-color"]');
   if (mc) mc.setAttribute('content', th === 'light' ? '#ebebeb' : '#000000');
+  setTimeout(function () {
+    var sp = document.getElementById('splash');
+    if (sp && !sp.classList.contains('gone')) {
+      sp.classList.add('gone');
+      setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 700);
+    }
+  }, 3500);
 } catch (e) {}
 </script>
 </head>

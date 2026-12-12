@@ -69,7 +69,7 @@ async function importFromLink(url) {
       const n = await api(`/api/next?videoId=${encodeURIComponent(r.videoId)}`);
       const hit = (n.queue || []).find((q) => q.videoId === r.videoId) || (n.queue || [])[0];
       if (hit) song = songFromItem(hit);
-    } catch {}
+    } catch (_e) {}
     openSongNowPlaying(song);
     return;
   }
@@ -138,20 +138,18 @@ function applyBackupPayload(d) {
   if (!hasLib) throw new Error('Backup file is empty or invalid');
   const sanitizeTrack = (x) => {
     if (!x || typeof x !== 'object' || typeof x.videoId !== 'string' || !x.videoId.trim()) return null;
-    return {
-      ...x,
+    return Object.assign({}, x, {
       videoId: x.videoId.trim().slice(0, 64),
       title: String(x.title || '').slice(0, 200),
       artist: String(x.artist || '').slice(0, 200),
       thumbnail: safeCover(x.thumbnail),
-    };
+    });
   };
   if (Array.isArray(d.favorites)) store.set('fav', d.favorites.slice(0, 2000).map(sanitizeTrack).filter(Boolean));
   if (Array.isArray(d.playlists)) {
     const cleanPls = d.playlists.slice(0, 200)
       .filter((p) => p && typeof p === 'object' && typeof p.id === 'string' && p.id.trim())
-      .map((p) => ({
-        ...p,
+      .map((p) => Object.assign({}, p, {
         id: p.id.trim().slice(0, 64),
         name: String(p.name || 'Playlist').slice(0, 120),
         cover: safeCover(p.cover),
@@ -163,7 +161,7 @@ function applyBackupPayload(d) {
   if (Array.isArray(d.saved)) {
     const cleanSav = d.saved.slice(0, 500)
       .filter((x) => x && typeof x === 'object' && (typeof x.browseId === 'string' || typeof x.id === 'string'))
-      .map((x) => ({ ...x, thumbnail: safeCover(x.thumbnail) }));
+      .map((x) => Object.assign({}, x, { thumbnail: safeCover(x.thumbnail) }));
     store.set('sav', cleanSav);
   }
   if (d.stats && typeof d.stats === 'object' && !Array.isArray(d.stats)) store.set('stats', d.stats);
@@ -328,7 +326,7 @@ async function downloadSong(song) {
       let p;
       try {
         p = await api(`/api/download-progress?progressUrl=${encodeURIComponent(st.progressUrl)}`);
-      } catch {
+      } catch (_e) {
         continue;
       }
       if (p.done && p.url) { url = p.url; break; }
@@ -355,7 +353,7 @@ async function downloadSong(song) {
       const obj = URL.createObjectURL(blob);
       clickDownload(obj, name);
       setTimeout(() => URL.revokeObjectURL(obj), 8000);
-    } catch {
+    } catch (_e) {
       clickDownload(url, name);
     }
     toast(t('download_started'));

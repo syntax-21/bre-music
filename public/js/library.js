@@ -65,7 +65,7 @@ const Library = {
   get history() { return store.get('hist', []); },
   pushHistory(song) {
     let h = this.history.filter((s) => s.videoId !== song.videoId);
-    h.unshift({ ...song, playedAt: Date.now() });
+    h.unshift(Object.assign({}, song, { playedAt: Date.now() }));
     store.set('hist', h.slice(0, 100));
     // play stats (local scrobble + period log)
     const now = Date.now();
@@ -95,7 +95,7 @@ const Library = {
   isPodDone(vid) { return !!(vid && this.podDone[vid]); },
   markPodDone(vid, done = true) {
     if (!vid) return;
-    const m = { ...this.podDone };
+    const m = Object.assign({}, this.podDone);
     if (done) m[vid] = Date.now();
     else delete m[vid];
     const keys = Object.keys(m);
@@ -236,7 +236,7 @@ const OfflineDB = {
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => resolve(null);
       });
-    } catch { return null; }
+    } catch (_e) { return null; }
   },
   async putLyrics(rec) {
     if (!rec || !rec.id) return;
@@ -244,11 +244,11 @@ const OfflineDB = {
       const db = await this.open();
       await new Promise((resolve) => {
         const tx = db.transaction('lyrics_cache', 'readwrite');
-        tx.objectStore('lyrics_cache').put({ ...rec, savedAt: Date.now() });
+        tx.objectStore('lyrics_cache').put(Object.assign({}, rec, { savedAt: Date.now() }));
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       });
-    } catch {}
+    } catch (_e) {}
   },
   async clearLyricsCache() {
     try {
@@ -259,7 +259,7 @@ const OfflineDB = {
         tx.oncomplete = () => resolve();
         tx.onerror = () => resolve();
       });
-    } catch {}
+    } catch (_e) {}
   },
   async storageStats() {
     try {
@@ -273,7 +273,7 @@ const OfflineDB = {
         req.onerror = () => resolve(0);
       });
       return { trackCount: tracks.length, totalBytes, lyricsCount };
-    } catch { return { trackCount: 0, totalBytes: 0, lyricsCount: 0 }; }
+    } catch (_e) { return { trackCount: 0, totalBytes: 0, lyricsCount: 0 }; }
   },
 };
 
@@ -289,7 +289,7 @@ function decodeId3Text(bytes, enc) {
     }
     if (enc === 3) return new TextDecoder('utf-8').decode(bytes).replace(/\0+$/, '').trim();
     return new TextDecoder('iso-8859-1').decode(bytes).replace(/\0+$/, '').trim();
-  } catch { return ''; }
+  } catch (_e) { return ''; }
 }
 async function compressCoverBlob(blob) {
   return new Promise((resolve) => {
@@ -304,7 +304,7 @@ async function compressCoverBlob(blob) {
         const m = Math.min(img.width, img.height);
         ctx.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, size, size);
         resolve(cv.toDataURL('image/jpeg', 0.82));
-      } catch { resolve(''); }
+      } catch (_e) { resolve(''); }
       finally { URL.revokeObjectURL(u); }
     };
     img.onerror = () => { URL.revokeObjectURL(u); resolve(''); };

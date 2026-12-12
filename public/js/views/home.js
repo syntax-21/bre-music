@@ -25,7 +25,7 @@ async function viewHome(view, isStale = () => false) {
   const saved = Library.saved.slice(0, 12);
   let dateLine = '';
   try { dateLine = now.toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' }); }
-  catch { dateLine = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  catch (_e) { dateLine = now.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }); }
   const shortLang = currentLang().split('-')[0].toUpperCase();
   const themeHref = currentTheme() === 'light' ? '#i-moon' : '#i-sun';
   const showInstall = !!_deferredInstallPrompt;
@@ -38,16 +38,16 @@ async function viewHome(view, isStale = () => false) {
   if (hist.length) {
     // Spotify-style: simple track rows (thumbnail + title + artist), no duration
     html += `<div class="shelf recent-shelf"><div class="shelf-title">${esc(t('recently_played'))}</div>
-      <div class="track-list">${hist.slice(0, 6).map((s) => trackRowHTML({ ...s, subtitle: s.artist, duration: '' })).join('')}</div></div>`;
+      <div class="track-list">${hist.slice(0, 6).map((s) => trackRowHTML(Object.assign({}, s, { subtitle: s.artist, duration: '' }))).join('')}</div></div>`;
   }
   html += `<div id="mix-slot"></div>`;
   if (hist.length > 6) {
     html += `<div class="shelf"><div class="shelf-title">${esc(t('jump_back_in'))}</div>${carouselHTML(hist
-      .slice(6).map((s) => cardHTML({ ...s, type: 'song', subtitle: s.artist })).join(''))}</div>`;
+      .slice(6).map((s) => cardHTML(Object.assign({}, s, { type: 'song', subtitle: s.artist }))).join(''))}</div>`;
   }
   if (favs.length) {
     html += `<div class="shelf"><div class="shelf-title">${esc(t('liked_songs'))}</div>
-      ${carouselHTML(favs.map((s) => cardHTML({ ...s, type: 'song', subtitle: s.artist })).join(''))}</div>`;
+      ${carouselHTML(favs.map((s) => cardHTML(Object.assign({}, s, { type: 'song', subtitle: s.artist }))).join(''))}</div>`;
   }
   if (pls.length) {
     html += `<div class="shelf"><div class="shelf-title">${esc(t('your_playlists'))}</div>
@@ -94,7 +94,7 @@ async function loadMixForYou(isStale = () => false) {
     if (!items.length) return;
     slot.innerHTML = shelfHTML({ title: `${t('mix_for_you')} · ${t('based_on')} “${seed.title}”`, items });
     bindItems(slot);
-  } catch {}
+  } catch (_e) {}
 }
 
 /* ---- Charts ---- */
@@ -104,7 +104,7 @@ async function viewCharts(view, isStale = () => false) {
   if (isStale()) return;
   let dateLine = '';
   try { dateLine = new Date().toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' }); }
-  catch { dateLine = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  catch (_e) { dateLine = new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }); }
   const secs = d.sections || [];
   let body = '';
   secs.forEach((sec, i) => {
@@ -146,14 +146,14 @@ async function viewMoods(view, isStale = () => false) {
 async function viewPodcasts(view, isStale = () => false) {
   view.innerHTML = `<div class="page-title">${esc(t('podcasts'))}</div><div class="loading-note">${esc(t('loading'))}</div>`;
   let secs = [];
-  try { secs = (await api('/api/podcasts')).sections || []; } catch {}
+  try { secs = (await api('/api/podcasts')).sections || []; } catch (_e) {}
   if (isStale()) return;
   const saved = Library.saved.filter((s) => s.type === 'podcast');
   const eps = Library.history.filter((s) => s.podcast).slice(0, 10);
   let body = '';
   if (eps.length) {
     body += `<div class="shelf"><div class="shelf-title">${esc(t('continue_listening'))}</div>
-      <div class="track-list">${eps.slice(0, 5).map((s) => trackRowHTML({ ...s, subtitle: s.artist, duration: '' })).join('')}</div></div>`;
+      <div class="track-list">${eps.slice(0, 5).map((s) => trackRowHTML(Object.assign({}, s, { subtitle: s.artist, duration: '' }))).join('')}</div></div>`;
   }
   if (saved.length) {
     body += `<div class="shelf"><div class="shelf-title">${esc(t('your_podcasts'))}</div>${carouselHTML(saved.map(cardHTML).join(''))}</div>`;
@@ -196,19 +196,18 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
     html += `${trackHeadHTML()}<div class="track-list" id="br-track-list">${d.tracks.map((tr, i) => {
       const fromArr = (tr.artists || []).map((a) => a.name).filter(Boolean).join(', ');
       const artist = tr.artist || fromArr || headerArtist;
-      return trackRowHTML({
-        ...tr,
+      return trackRowHTML(Object.assign({}, tr, {
         tn: i + 1,
         artist,
         subtitle: kind === 'podcast' ? (tr.subtitle || artist) : (artist || tr.subtitle),
         artistBrowseId: tr.artistBrowseId || (tr.artists && tr.artists[0] && tr.artists[0].browseId) || headerArtistId,
         duration: normalizeDuration(tr.duration),
-      });
+      }));
     }).join('')}</div>`;
   }
   html += (d.sections || []).map(shelfHTML).join('');
   view.innerHTML = html || emptyHTML(esc(t('nothing_here')), esc(t('nothing_here_sub')), { label: esc(t('go_home')), go: '#/home', ic: 'i-note' });
-  const toSongs = () => d.tracks.map((tr) => ({ ...songFromItem(tr), thumbnail: tr.thumbnail || h.thumbnail }));
+  const toSongs = () => d.tracks.map((tr) => Object.assign({}, songFromItem(tr), { thumbnail: tr.thumbnail || h.thumbnail }));
   bindItems(view, kind !== 'artist' && d.tracks.length ? { queue: toSongs(), name: h.title || '' } : undefined);
   $$('#pod-filter-row .chip', view).forEach((ch) => ch.addEventListener('click', () => {
     $$('#pod-filter-row .chip', view).forEach((x) => x.classList.toggle('active', x === ch));
@@ -217,7 +216,7 @@ async function viewBrowse(view, id, kind, extraParams, isStale = () => false) {
       try {
         const it = JSON.parse(row.dataset.item || '{}');
         row.style.display = onlyUnplayed && Library.isPodDone(it.videoId) ? 'none' : '';
-      } catch {}
+      } catch (_e) {}
     });
   }));
   const bp = $('#br-play');

@@ -100,8 +100,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent-brig
 img { display: block; }
 a { color: inherit; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 28%, transparent); border-radius: 8px; }
-::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text) 45%, transparent); }
+::-webkit-scrollbar-thumb { background: rgba(128, 128, 128, 0.35); background: color-mix(in srgb, var(--text) 28%, transparent); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(128, 128, 128, 0.55); background: color-mix(in srgb, var(--text) 45%, transparent); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 #app {
@@ -114,7 +114,7 @@ a { color: inherit; }
 
 /* Spotify-style launch splash */
 #splash {
-  position: fixed; inset: 0; z-index: 300;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 300;
   background: #000;
   display: flex; align-items: center; justify-content: center;
   transition: opacity 0.6s ease, visibility 0.6s;
@@ -353,12 +353,14 @@ body.lib-collapsed #sidebar .lib-box { overflow: hidden; }
   transition: background-image 0.6s ease;
 }
 html[data-theme="light"] #main {
+  background-image: linear-gradient(180deg, #eaeaea 0%, var(--main-bg) 260px);
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--accent-bright) 14%, #f4f4f4) 0%, var(--main-bg) 260px);
 }
 #topbar {
   position: sticky; top: 0; z-index: 20;
   display: flex; align-items: center; gap: 12px;
   padding: 12px 24px;
+  background: var(--glass);
   background: linear-gradient(180deg, color-mix(in srgb, var(--main-bg) 72%, transparent), transparent);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
@@ -420,7 +422,7 @@ html[data-theme="light"] .tb-lang-btn { background: rgba(0, 0, 0, 0.08); color: 
   transition: background 0.14s;
 }
 .lang-row:hover { background: var(--hover); }
-.lang-row.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-bright); }
+.lang-row.active { background: var(--hover-strong); background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-bright); }
 .lang-row small { color: var(--muted); font-weight: 500; font-size: 12px; }
 .lang-row.active small { color: var(--accent-bright); opacity: 0.85; }
 .pwa-install-btn {
@@ -503,8 +505,9 @@ html[data-theme="light"] .sq-n { color: var(--accent); }
 }
 .share-card-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
 #driving-mode {
-  position: fixed; inset: 0; z-index: 85; background: #000; color: #fff;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 85; background: #000; color: #fff;
   display: flex; flex-direction: column; justify-content: space-between;
+  padding: 20px;
   padding: max(20px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
 }
 html[data-theme="light"] #driving-mode { background: #f5f5f5; color: #121212; }
@@ -562,6 +565,7 @@ html[data-theme="light"] .dm-btn.dm-play { background: var(--accent); color: #ff
 #view { max-width: 1480px; margin: 0 auto; padding: 8px 24px 48px; }
 #view.view-enter { animation: viewEnter 0.34s var(--ease) both; }
 .page-title {
+  font-size: 32px;
   font-size: clamp(28px, 4vw, 34px);
   font-weight: 800; margin-bottom: 22px;
   letter-spacing: -0.045em; line-height: 1.1;
@@ -570,3 +574,16 @@ html[data-theme="light"] .dm-btn.dm-play { background: var(--accent); color: #ff
 .hello-row > div:first-child { min-width: 0; }
 .hello-row .page-title { margin-bottom: 0; }
 .greeting { font-size: 13px; color: var(--muted); margin-bottom: 4px; font-weight: 600; text-transform: capitalize; }
+
+/* Legacy Chromium WebView (Chrome 55-86, e.g. Android TV OS 6) flex-gap & spacing fallback */
+@supports not (inset: 0) {
+  #sidebar { margin-right: 8px; }
+  #sidebar .side-box + .side-box { margin-top: 8px; }
+  .tb-nav > * + *, .tb-actions > * + *, .hello-actions > * + *, .settings-ctrl > * + *, .swatch-row > * + *, .chip-row > * + *, .search-chips > * + *, .lib-actions > * + *, .detail-actions > * + *, .np-tabs > * + *, .np-actions > * + *, .pb-right > * + * { margin-left: 8px; }
+  .pb-buttons > * + * { margin-left: 16px; }
+  .np-controls > * + * { margin-left: 18px; }
+  #topbar > * + * { margin-left: 12px; }
+  .logo-img, .nav-item .ic, .lib-title .ic, .tb-search .ic, .tb-lang-btn .ic, .pill-btn .ic { margin-right: 8px; }
+  .settings-group + .settings-group { margin-top: 16px; }
+  .carousel > .card { margin-right: 12px; }
+}

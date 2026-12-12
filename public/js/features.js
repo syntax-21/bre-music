@@ -211,7 +211,7 @@ function openDeviceSyncModal(initialTab = 'send') {
               <button type="button" class="pill-btn" id="sync-copy-code">${icon('i-share')}<span>${esc(t('copy_code'))}</span></button>
             </div>`;
           $('#sync-copy-code', panel).addEventListener('click', async () => {
-            try { await navigator.clipboard.writeText(j.code); toast(t('link_copied')); } catch { toast(j.code); }
+            try { await navigator.clipboard.writeText(j.code); toast(t('link_copied')); } catch (_e) { toast(j.code); }
           });
         } catch (e) {
           toast(`${t('sync_code_failed')}: ${e.message || 'error'}`);
@@ -371,7 +371,7 @@ const RoomSync = {
       } else {
         this.applyGuestState(st);
       }
-    } catch {}
+    } catch (_e) {}
   },
 
   applyGuestState(st) {
@@ -424,7 +424,7 @@ const RoomSync = {
         this.lastState = await r.json();
         this.updateUI();
       }
-    } catch {}
+    } catch (_e) {}
   },
 
   async addTrack(song) {
@@ -467,9 +467,9 @@ function openRoomModal() {
       </div>`;
     $('#rm-share', body).addEventListener('click', async () => {
       if (navigator.share) {
-        try { await navigator.share({ title: `Bre Music Room ${RoomSync.code}`, url: shareUrl }); return; } catch {}
+        try { await navigator.share({ title: `Bre Music Room ${RoomSync.code}`, url: shareUrl }); return; } catch (_e) {}
       }
-      try { await navigator.clipboard.writeText(shareUrl); toast(t('link_copied')); } catch { toast(shareUrl); }
+      try { await navigator.clipboard.writeText(shareUrl); toast(t('link_copied')); } catch (_e) { toast(shareUrl); }
     });
     const sn = $('#rm-sync-now', body);
     if (sn) sn.addEventListener('click', () => { RoomSync.pushHostState(); toast(t('room_synced')); });
@@ -538,7 +538,7 @@ function bindTrackSwipe(root) {
       row.classList.remove('swipe-next', 'swipe-fav');
       if (Math.abs(dx) < 62) return;
       let it;
-      try { it = JSON.parse(row.dataset.item || 'null'); } catch { return; }
+      try { it = JSON.parse(row.dataset.item || 'null'); } catch (_e) { return; }
       if (!it || !it.videoId) return;
       const song = songFromItem(it);
       if (dx > 62) queueSong(song, true);
@@ -552,7 +552,7 @@ let _androidScanImportQueue = [];
 let _androidScanImported = 0;
 window.__breLocalAudioList = (jsonStr) => {
   let items = [];
-  try { items = JSON.parse(jsonStr || '[]'); } catch { items = []; }
+  try { items = JSON.parse(jsonStr || '[]'); } catch (_e) { items = []; }
   const modal = $('#modal');
   const body = $('#modal-body');
   const actions = $('.modal-actions');
@@ -609,7 +609,7 @@ function _importNextScannedAudio() {
   const next = _androidScanImportQueue.shift();
   try {
     window.BreAndroid.importLocalAudioById(Number(next.id));
-  } catch {
+  } catch (_e) {
     _importNextScannedAudio();
   }
 }
@@ -635,6 +635,6 @@ window.__breLocalAudioImported = async (metaJson, b64) => {
       });
       _androidScanImported++;
     }
-  } catch {}
+  } catch (_e) {}
   _importNextScannedAudio();
 };

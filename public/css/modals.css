@@ -1,7 +1,7 @@
 /* Bre Music — Modals, stats, floating widget, toast & desktop Now Playing rail */
 
 /* modal */
-#modal { position: fixed; inset: 0; z-index: 80; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); animation: modalFade 0.2s ease both; }
+#modal { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 80; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; backdrop-filter: blur(6px); animation: modalFade 0.2s ease both; }
 #modal.hidden { display: none; }
 @keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
 .modal-card {
@@ -146,6 +146,7 @@ html[data-theme="light"] .pl-pick-name { color: #121212; }
   gap: 10px;
   padding: 10px;
   border-radius: 16px;
+  background: var(--card-hover);
   background: color-mix(in srgb, var(--card-hover) 88%, var(--accent) 6%);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
@@ -296,7 +297,7 @@ body.hq-audio #yt-player {
 }
 @media (min-width: 900px) {
   #nowplaying:not(.hidden) {
-    position: relative; inset: auto; width: 340px; flex-shrink: 0;
+    position: relative; top: auto; right: auto; bottom: auto; left: auto; width: 340px; flex-shrink: 0;
     height: auto; align-self: stretch; border-radius: var(--radius);
     transform: none; opacity: 1; pointer-events: auto; z-index: 5;
     overflow: hidden; overflow: clip; order: 3;
@@ -444,10 +445,12 @@ html[data-theme="light"] #home-vol-btn.on { color: var(--accent); }
   display: flex; align-items: center; gap: 10px;
   margin: 10px 18px 0; padding: 10px 14px; border-radius: 12px;
   font-size: 13px; font-weight: 600;
+  background: var(--card);
   background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  border: 1px solid var(--border);
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
 }
-.offline-banner { background: color-mix(in srgb, #f59e0b 16%, var(--card)); border-color: rgba(245, 158, 11, 0.35); }
+.offline-banner { background: var(--card); background: color-mix(in srgb, #f59e0b 16%, var(--card)); border-color: rgba(245, 158, 11, 0.35); }
 .offline-banner.hidden, .room-banner.hidden { display: none !important; }
 .offline-banner .ic, .room-banner .ic { width: 18px; height: 18px; flex-shrink: 0; color: var(--accent-bright); }
 .offline-banner .ic { color: #fbbf24; }
@@ -518,6 +521,7 @@ html[data-theme="light"] #home-vol-btn.on { color: var(--accent); }
 .settings-page { display: flex; flex-direction: column; gap: 18px; max-width: 780px; }
 .settings-group {
   background: var(--card); border-radius: 14px; padding: 16px 18px;
+  border: 1px solid var(--border);
   border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
 }
 .settings-group-title {
@@ -540,6 +544,7 @@ html[data-theme="light"] .health-dot:not(.off) { background: var(--accent); }
 .settings-row {
   display: flex; align-items: center; justify-content: space-between;
   gap: 14px; padding: 11px 0; flex-wrap: wrap;
+  border-top: 1px solid var(--border);
   border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
 }
 .settings-row:first-of-type { border-top: none; padding-top: 2px; }
